@@ -1,0 +1,48 @@
+<section class="safari-hero">
+  <div class="safari-hero-grid">
+    <div class="safari-hero-copy">
+      <div class="safari-stamp">
+        <span class="safari-stamp-dot"></span>
+        <span>The Professional Guide &middot; v0.10.0</span>
+      </div>
+      <h1 class="safari-hero-title">
+        Tame <span class="safari-highlight">Multi-VM Clusters</span> on Your Laptop.
+      </h1>
+      <p class="safari-hero-sub">
+        Spin up, scale, snapshot, and operate realistic Nomad, Consul, Vault, Boundary, and K3s clusters locally with Lima &mdash; complete with declarative manifests, private Git scenarios, and named node groups.
+      </p>
+      <div class="safari-actions">
+        <a class="safari-btn-primary" href="{{ "docs/getting-started/quickstart/" | relURL }}">Start the Expedition &rarr;</a>
+        <a class="safari-btn-secondary" href="{{ "docs/commands/" | relURL }}">CLI Reference</a>
+      </div>
+    </div>
+
+    <div class="safari-terminal" aria-label="Shikari CLI preview">
+      <div class="safari-terminal-bar">
+        <div class="safari-terminal-dots">
+          <span style="background:#d45b35"></span>
+          <span style="background:#eab24c"></span>
+          <span style="background:#38a169"></span>
+        </div>
+        <span>field-log &middot; murphy</span>
+      </div>
+      <pre class="safari-terminal-body"><code><span class="t-prompt">$</span> <span class="t-cmd">shikari up</span>
+<span class="t-vm">[murphy-srv-01]</span> Lima VM murphy-srv-01 spawned successfully.
+<span class="t-vm">[murphy-srv-02]</span> Lima VM murphy-srv-02 spawned successfully.
+<span class="t-vm">[murphy-cli-01]</span> Lima VM murphy-cli-01 spawned successfully.
+<span class="t-vm">[murphy-vault-01]</span> Lima VM murphy-vault-01 spawned successfully.
+
+<span class="t-prompt">$</span> <span class="t-cmd">shikari status -n murphy</span>
+<span class="t-dim">Cluster: murphy (scenario: nomad-consul-quickstart)</span>
+
+<span class="t-tag">VM NAME          ROLE     STATUS   IP</span>
+murphy-srv-01    server   <span class="t-ok">Running</span>  192.168.105.11
+murphy-srv-02    server   <span class="t-ok">Running</span>  192.168.105.12
+murphy-cli-01    client   <span class="t-ok">Running</span>  192.168.105.13
+murphy-vault-01  vault    <span class="t-ok">Running</span>  192.168.105.14
+
+<span class="t-ok">--- consul (healthy) ---</span>
+<span class="t-ok">--- nomad (healthy) ---</span></code></pre>
+    </div>
+  </div>
+</section>

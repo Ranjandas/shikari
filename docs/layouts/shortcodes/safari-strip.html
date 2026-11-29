@@ -1,0 +1,39 @@
+<div class="safari-trail-divider" aria-hidden="true">
+  <svg viewBox="0 0 1200 72" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="52" preserveAspectRatio="none">
+    <path d="M0 54 C 160 18, 320 68, 520 34 C 720 0, 920 62, 1200 28" stroke="currentColor" stroke-opacity="0.4" stroke-width="2.5" stroke-dasharray="7 8" stroke-linecap="round"/>
+    <circle cx="260" cy="43" r="5" fill="#e2a43b" stroke="currentColor" stroke-width="2"/>
+    <circle cx="600" cy="24" r="6.5" fill="#c24b27" stroke="currentColor" stroke-width="2"/>
+    <circle cx="940" cy="44" r="5" fill="#175943" stroke="currentColor" stroke-width="2"/>
+  </svg>
+</div>
+
+<div class="safari-section-head">
+  <span class="safari-kicker">Field Guide &middot; 3-Step Expedition</span>
+  <h2 class="safari-section-title">From Zero to Multi-Node Lab in Three Panels</h2>
+</div>
+
+<div class="safari-comic-strip">
+  <div class="safari-panel">
+    <span class="safari-panel-badge">PANEL 01</span>
+    <h3>Pick a Scenario or Write YAML</h3>
+    <p>Pull from <code>shikari-scenarios</code> or your own private enterprise Git repo, or declare everything in <code>shikari.yaml</code>.</p>
+    <pre class="safari-panel-code"><code>shikari scenario pull nomad-consul
+shikari up -f shikari.yaml</code></pre>
+  </div>
+
+  <div class="safari-panel">
+    <span class="safari-panel-badge">PANEL 02</span>
+    <h3>Wait, Verify &amp; Wire Your Shell</h3>
+    <p>Block until cloud-init and services are healthy, then point your local CLI tools right at the cluster.</p>
+    <pre class="safari-panel-code"><code>shikari wait -n murphy --products consul
+eval $(shikari env -n murphy --tls nomad)</code></pre>
+  </div>
+
+  <div class="safari-panel">
+    <span class="safari-panel-badge">PANEL 03</span>
+    <h3>Operate, Snapshot &amp; Reset</h3>
+    <p>Run parallel commands, copy configs, scale groups with drain hooks, or rewind every VM to a clean snapshot.</p>
+    <pre class="safari-panel-code"><code>shikari exec -n murphy -a -p 'uptime'
+shikari snapshot restore -n murphy clean</code></pre>
+  </div>
+</div>

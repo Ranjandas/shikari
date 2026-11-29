@@ -29,6 +29,7 @@
   --primary-hue: 40deg;
   --primary-saturation: 78%;
   --primary-lightness: 58%;
+  --hx-color-dark: #0c1713;
 
   --safari-bg: #0c1713;
   --safari-surface: #12231d;
@@ -45,6 +46,12 @@
   --safari-shadow: #050c09;
 }
 
+/* Prevent horizontal viewport overflow while preserving position: sticky */
+html,
+body {
+  overflow-x: clip;
+}
+
 /* Base typography & warm parchment / deep canopy canvas */
 body {
   background-color: var(--safari-bg) !important;
@@ -52,37 +59,72 @@ body {
   font-family: "Inter", system-ui, -apple-system, sans-serif;
 }
 
-h1, h2, h3, h4,
+h1,
+h2,
+h3,
+h4,
 .safari-display {
   font-family: "Bricolage Grotesque", "Inter", system-ui, sans-serif;
   letter-spacing: -0.02em;
 }
 
-code, pre, .safari-mono {
+code,
+pre,
+.safari-mono {
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-/* Navbar — warm parchment bar with crisp explorer ink underline */
-.hextra-nav-container,
+/* Navbar — single translucent parchment/canopy bar with crisp ink underline */
+.hextra-nav-container {
+  background-color: transparent !important;
+  border-bottom: none !important;
+}
+
 .hextra-nav-container-blur {
-  background-color: rgba(250, 246, 236, 0.9) !important;
+  background-color: rgba(250, 246, 236, 0.92) !important;
   border-bottom: 2px solid var(--safari-border) !important;
+  box-shadow: none !important;
 }
 
-.dark .hextra-nav-container,
 .dark .hextra-nav-container-blur {
-  background-color: rgba(12, 23, 19, 0.9) !important;
+  background-color: rgba(12, 23, 19, 0.92) !important;
   border-bottom: 2px solid var(--safari-border) !important;
+  box-shadow: none !important;
 }
 
-/* Sidebar & Footer warmth */
+/* Mobile sidebar drawer — match warm parchment / deep canopy surface */
+@media (max-width: 48rem) {
+  .hextra-sidebar-container {
+    background-color: var(--safari-bg) !important;
+  }
+
+  .hextra-sidebar-container [data-toggle-animation="show"] {
+    background-color: var(--safari-bg) !important;
+    box-shadow: 0 -12px 16px var(--safari-bg) !important;
+    border-top-color: var(--safari-border) !important;
+  }
+}
+
+/* Footer warmth */
 .hextra-footer {
   background-color: var(--safari-surface) !important;
   border-top: 2px solid var(--safari-border) !important;
 }
 
 /* Comic-inked Hextra cards across all docs pages */
+.hextra-cards {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, max(240px, calc((100% - 1rem * 2) / var(--hextra-cards-grid-cols, 2)))), 1fr)
+  );
+}
+
 .hextra-card {
+  min-width: 0;
+  max-width: 100%;
   background-color: var(--safari-card) !important;
   border: 2px solid var(--safari-border) !important;
   border-radius: 12px !important;
@@ -96,9 +138,27 @@ code, pre, .safari-mono {
   background-color: var(--safari-surface) !important;
 }
 
+.hextra-card-icon svg {
+  width: 1.2rem;
+  height: 1.2rem;
+  flex-shrink: 0;
+  margin-top: 0.15rem;
+}
+
 /* ==========================================================================
    Homepage — Safari Comic Hero & Expedition Panels
    ========================================================================== */
+
+/* Full-width guarantee inside Hextra's flex-col items-start home container */
+.safari-hero,
+.safari-trail-divider,
+.safari-section-head,
+.safari-comic-strip,
+.safari-lore {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
 
 .safari-hero {
   position: relative;
@@ -106,7 +166,7 @@ code, pre, .safari-mono {
   border: 2.5px solid var(--safari-border);
   border-radius: 20px;
   padding: 2.75rem 2.25rem;
-  margin-top: 1.5rem;
+  margin-top: 1.25rem;
   background-color: var(--safari-surface);
   background-image:
     radial-gradient(var(--safari-dot) 1.6px, transparent 1.6px),
@@ -117,19 +177,19 @@ code, pre, .safari-mono {
 
 .safari-hero-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
   gap: 2.25rem;
   align-items: center;
 }
 
-@media (max-width: 900px) {
-  .safari-hero {
-    padding: 1.75rem 1.25rem;
-  }
-  .safari-hero-grid {
-    grid-template-columns: 1fr;
-    gap: 1.75rem;
-  }
+.safari-hero-grid > *,
+.safari-hero-copy,
+.safari-terminal,
+.safari-comic-strip > *,
+.safari-panel {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .safari-stamp {
@@ -137,6 +197,7 @@ code, pre, .safari-mono {
   align-items: center;
   gap: 0.5rem;
   padding: 0.35rem 0.85rem;
+  max-width: 100%;
   border: 2px solid var(--safari-border);
   border-radius: 999px;
   background-color: var(--safari-ochre-soft);
@@ -153,33 +214,47 @@ code, pre, .safari-mono {
 .safari-stamp-dot {
   width: 8px;
   height: 8px;
+  flex-shrink: 0;
   border-radius: 999px;
   background-color: var(--safari-terracotta);
   display: inline-block;
 }
 
 .safari-hero-title {
-  font-size: clamp(2.15rem, 4.2vw, 3.35rem);
-  line-height: 1.08;
+  font-size: clamp(1.85rem, 4.2vw, 3.3rem);
+  line-height: 1.09;
   font-weight: 800;
   color: var(--safari-ink);
   margin: 0 0 1rem 0;
 }
 
 .safari-highlight {
-  position: relative;
-  display: inline-block;
-  padding: 0 0.2rem;
-  background: linear-gradient(180deg, transparent 58%, var(--safari-ochre) 58%, var(--safari-ochre) 92%, transparent 92%);
+  display: inline;
+  padding: 0 0.18rem;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  background: linear-gradient(
+    180deg,
+    transparent 58%,
+    var(--safari-ochre) 58%,
+    var(--safari-ochre) 92%,
+    transparent 92%
+  );
 }
 
 .dark .safari-highlight {
-  background: linear-gradient(180deg, transparent 62%, rgba(234, 178, 76, 0.32) 62%, rgba(234, 178, 76, 0.32) 94%, transparent 94%);
+  background: linear-gradient(
+    180deg,
+    transparent 62%,
+    rgba(234, 178, 76, 0.32) 62%,
+    rgba(234, 178, 76, 0.32) 94%,
+    transparent 94%
+  );
   color: #f9d98b;
 }
 
 .safari-hero-sub {
-  font-size: 1.08rem;
+  font-size: 1.06rem;
   line-height: 1.6;
   color: var(--safari-muted);
   margin: 0 0 1.6rem 0;
@@ -197,6 +272,7 @@ code, pre, .safari-mono {
 .safari-btn-secondary {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.5rem;
   padding: 0.72rem 1.35rem;
   border-radius: 10px;
@@ -206,6 +282,7 @@ code, pre, .safari-mono {
   text-decoration: none !important;
   box-shadow: 4px 4px 0 var(--safari-shadow);
   transition: transform 0.14s ease, box-shadow 0.14s ease;
+  box-sizing: border-box;
 }
 
 .safari-btn-primary {
@@ -247,6 +324,7 @@ code, pre, .safari-mono {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.75rem;
   padding: 0.55rem 0.9rem;
   background-color: #193128;
   border-bottom: 2px solid #26473b;
@@ -259,6 +337,7 @@ code, pre, .safari-mono {
 .safari-terminal-dots {
   display: flex;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .safari-terminal-dots span {
@@ -268,10 +347,31 @@ code, pre, .safari-mono {
   display: inline-block;
 }
 
-.safari-terminal-body {
-  padding: 1rem 1.1rem;
+pre.safari-terminal-body {
+  margin: 0 !important;
+  padding: 1rem 1.1rem !important;
+  background-color: #11211b !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  color: #eef5ec !important;
+  font-size: inherit;
+  line-height: inherit;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   white-space: pre;
+}
+
+pre.safari-terminal-body code,
+pre.safari-panel-code code {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  color: inherit !important;
+  font-family: inherit !important;
+  font-size: inherit !important;
+  line-height: inherit !important;
 }
 
 .t-prompt { color: #eab24c; font-weight: 600; }
@@ -281,9 +381,26 @@ code, pre, .safari-mono {
 .t-dim { color: #8da89b; }
 .t-tag { color: #f6ad55; }
 
+/* Jungle trail divider */
+.safari-trail-divider {
+  margin: 2.25rem 0 0.5rem 0;
+  color: var(--safari-border);
+  opacity: 0.92;
+}
+
+.dark .safari-trail-divider {
+  color: var(--safari-ochre);
+  opacity: 0.75;
+}
+
+.safari-trail-divider svg {
+  display: block;
+  width: 100%;
+}
+
 /* Section headers with comic expedition caption tag */
 .safari-section-head {
-  margin-top: 3.25rem;
+  margin-top: 2.75rem;
   margin-bottom: 1.25rem;
 }
 
@@ -299,7 +416,8 @@ code, pre, .safari-mono {
 }
 
 .safari-section-title {
-  font-size: 1.75rem;
+  font-size: clamp(1.38rem, 2.6vw, 1.8rem);
+  line-height: 1.2;
   font-weight: 800;
   margin: 0;
   color: var(--safari-ink);
@@ -310,13 +428,7 @@ code, pre, .safari-mono {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1.25rem;
-  margin-top: 1.25rem;
-}
-
-@media (max-width: 900px) {
-  .safari-comic-strip {
-    grid-template-columns: 1fr;
-  }
+  margin-top: 1rem;
 }
 
 .safari-panel {
@@ -346,6 +458,7 @@ code, pre, .safari-mono {
 
 .safari-panel h3 {
   font-size: 1.12rem;
+  line-height: 1.3;
   font-weight: 800;
   margin: 0.15rem 0 0 0;
   color: var(--safari-ink);
@@ -353,35 +466,43 @@ code, pre, .safari-mono {
 
 .safari-panel p {
   font-size: 0.9rem;
-  line-height: 1.5;
+  line-height: 1.55;
   color: var(--safari-muted);
   margin: 0;
 }
 
-.safari-panel-code {
-  margin-top: auto;
-  padding: 0.7rem 0.85rem;
-  border-radius: 8px;
-  background-color: #11211b;
-  border: 1.5px solid var(--safari-border);
-  color: #e8f1eb;
+.safari-panel p code {
+  background-color: var(--safari-surface);
+  border: 1px solid rgba(27, 52, 42, 0.2);
+  border-radius: 4px;
+  padding: 0.06rem 0.3rem;
+  font-size: 0.84em;
+  color: var(--safari-ink);
+}
+
+.dark .safari-panel p code {
+  border-color: rgba(234, 178, 76, 0.25);
+}
+
+pre.safari-panel-code {
+  margin: auto 0 0 0 !important;
+  padding: 0.7rem 0.85rem !important;
+  border-radius: 8px !important;
+  background-color: #11211b !important;
+  border: 1.5px solid var(--safari-border) !important;
+  color: #e8f1eb !important;
   font-family: "JetBrains Mono", monospace;
   font-size: 0.76rem;
   line-height: 1.5;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   white-space: pre;
-}
-
-/* Jungle trail divider */
-.safari-trail-divider {
-  margin: 2.5rem 0 0.5rem 0;
-  width: 100%;
-  opacity: 0.92;
 }
 
 /* Expedition quote / lore callout at bottom of home */
 .safari-lore {
-  margin-top: 3rem;
+  margin-top: 2.75rem;
   margin-bottom: 1.5rem;
   padding: 1.5rem 1.75rem;
   border: 2px dashed var(--safari-border);
@@ -390,13 +511,6 @@ code, pre, .safari-mono {
   display: flex;
   align-items: center;
   gap: 1.25rem;
-}
-
-@media (max-width: 640px) {
-  .safari-lore {
-    flex-direction: column;
-    align-items: flex-start;
-  }
 }
 
 .safari-lore-icon {
@@ -414,4 +528,148 @@ code, pre, .safari-mono {
 
 .safari-lore strong {
   color: var(--safari-ink);
+}
+
+/* ==========================================================================
+   Responsive Breakpoints (Tablet & Mobile)
+   ========================================================================== */
+
+@media (max-width: 960px) {
+  .safari-hero {
+    padding: 1.85rem 1.35rem;
+  }
+
+  .safari-hero-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.65rem;
+  }
+
+  .safari-comic-strip {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.1rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .hextra-nav-container nav {
+    padding-left: 1rem !important;
+    padding-right: 1rem !important;
+  }
+
+  main#content {
+    padding-left: max(env(safe-area-inset-left), 1rem) !important;
+    padding-right: max(env(safe-area-inset-right), 1rem) !important;
+    padding-top: 1.25rem !important;
+  }
+
+  .safari-hero {
+    padding: 1.25rem 1rem;
+    margin-top: 0.25rem;
+    border-width: 2px;
+    border-radius: 14px;
+    box-shadow: 4px 4px 0 var(--safari-shadow);
+  }
+
+  .safari-stamp {
+    font-size: 0.68rem;
+    padding: 0.28rem 0.65rem;
+    margin-bottom: 0.85rem;
+    box-shadow: 2px 2px 0 var(--safari-shadow);
+  }
+
+  .safari-hero-title {
+    font-size: 1.72rem;
+    line-height: 1.14;
+    margin-bottom: 0.8rem;
+  }
+
+  .safari-hero-sub {
+    font-size: 0.94rem;
+    line-height: 1.55;
+    margin-bottom: 1.25rem;
+  }
+
+  .safari-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.7rem;
+  }
+
+  .safari-btn-primary,
+  .safari-btn-secondary {
+    width: 100%;
+    min-height: 44px;
+    padding: 0.68rem 1rem;
+    font-size: 0.92rem;
+    box-shadow: 3px 3px 0 var(--safari-shadow);
+  }
+
+  .safari-terminal {
+    border-width: 2px;
+    border-radius: 12px;
+    box-shadow: 4px 4px 0 var(--safari-shadow);
+    font-size: 0.72rem;
+    line-height: 1.5;
+  }
+
+  .safari-terminal-bar {
+    padding: 0.48rem 0.75rem;
+    font-size: 0.66rem;
+  }
+
+  pre.safari-terminal-body {
+    padding: 0.8rem 0.85rem !important;
+  }
+
+  .safari-trail-divider {
+    margin: 1.65rem 0 0.25rem 0;
+  }
+
+  .safari-section-head {
+    margin-top: 2.1rem;
+    margin-bottom: 0.9rem;
+  }
+
+  .safari-panel {
+    border-width: 2px;
+    border-radius: 12px;
+    padding: 1rem;
+    box-shadow: 4px 4px 0 var(--safari-shadow);
+  }
+
+  .safari-panel h3 {
+    font-size: 1.05rem;
+  }
+
+  pre.safari-panel-code {
+    font-size: 0.72rem;
+    padding: 0.65rem 0.75rem !important;
+  }
+
+  .hextra-card {
+    box-shadow: 3px 3px 0 var(--safari-shadow) !important;
+  }
+
+  .hextra-card:hover {
+    transform: none;
+    box-shadow: 3px 3px 0 var(--safari-shadow) !important;
+  }
+
+  .safari-lore {
+    margin-top: 2rem;
+    margin-bottom: 1rem;
+    padding: 1.15rem 1rem;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.85rem;
+  }
+
+  .safari-lore-icon {
+    width: 44px;
+    height: 44px;
+  }
+
+  .safari-lore p {
+    font-size: 0.9rem;
+  }
 }
