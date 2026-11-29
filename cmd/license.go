@@ -48,11 +48,13 @@ func findLicenses() ([]string, error) {
 	return filepath.Glob(filepath.Join(homePath, ".shikari", "*.hclic"))
 }
 
+var unsafeLicenseKeyChars = regexp.MustCompile(`[^A-Za-z0-9_]`)
+
 func licenseEnvVarKey(path string) string {
 	licenseFilename := filepath.Base(path)
 	licenseName := strings.TrimSuffix(licenseFilename, filepath.Ext(licenseFilename))
 	unsafeName := strings.ToUpper(licenseName)
-	safeName := regexp.MustCompile(`[^A-Za-z0-9_]`).ReplaceAllString(unsafeName, "_")
+	safeName := unsafeLicenseKeyChars.ReplaceAllString(unsafeName, "_")
 	return safeName + "_LICENSE"
 }
 
@@ -75,7 +77,7 @@ func loadLicense(path string) error {
 	envVarKey := licenseEnvVarKey(path)
 
 	if !slices.ContainsFunc(cluster.EnvVars, func(v string) bool {
-		return strings.HasPrefix(v, envVarKey)
+		return strings.HasPrefix(v, envVarKey+"=")
 	}) {
 		if _, err := os.Stat(path); err != nil {
 			return err
@@ -86,7 +88,13 @@ func loadLicense(path string) error {
 			return err
 		}
 
-		cluster.EnvVars = append(cluster.EnvVars, envVarKey+"="+strings.TrimSpace(string(license)))
+		trimmed := strings.TrimSpace(string(license))
+		if trimmed == "" {
+			fmt.Fprintf(os.Stderr, "Warning: ignoring empty license file %s\n", path)
+			return nil
+		}
+
+		cluster.EnvVars = append(cluster.EnvVars, envVarKey+"="+trimmed)
 	}
 	return nil
 }
