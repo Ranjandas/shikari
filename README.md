@@ -49,6 +49,19 @@ $ shikari create \
 
 If available, license environment variables will be automatically configured. See [License Auto-Loading](#license-auto-loading) for more details.
 
+#### Resource, Network & Boot Options
+
+You can override the template's VM resources and network backend directly from the CLI (role-specific flags override the cluster-wide flag):
+
+| Flag | Effect |
+|---|---|
+| `--cpus`, `--server-cpus`, `--client-cpus` | Number of CPUs per VM |
+| `--memory`, `--server-memory`, `--client-memory` | Memory per VM (eg: `4GiB`) |
+| `--disk`, `--server-disk`, `--client-disk` | Disk size per VM (eg: `50GiB`) |
+| `--network` | Network backend override (eg: `vzNAT`, `lima:shared`, `lima:user-v2`) |
+| `--ordered` | Spawn server VMs before client VMs and inject `SHIKARI_SERVER_IPS` into clients |
+| `--rollback` | Delete newly created VMs automatically if cluster creation fails partway |
+
 ### List
 
 The `list` command is used to list the clusters and their VMs. You can get VMs of a specific cluster by passing the `--name/-n` flag.
@@ -100,6 +113,7 @@ When spinning up the VMs, Shikari injects a few environment variables into each 
 > NOTE: `SHIKARI_SERVER_COUNT` and `SHIKARI_CLIENT_COUNT` are the size of the cluster when the VM was created. On `scale`, new VMs get the new size (a role that wasn't passed to `scale` keeps its current count), while existing VMs keep the counts they were created with.
 * Launch mode of VMs (`create` or `scale`) (injected as `SHIKARI_LAUNCH_MODE` env variable)
 * Template the cluster was created with (injected as `SHIKARI_TEMPLATE` env variable, and reused by `scale` unless `-t` is passed)
+* Comma-separated server IPs when `create --ordered` is used (injected into client VMs as `SHIKARI_SERVER_IPS`)
 
 > NOTE: The variables are prefixed with `SHIKARI_` from `v0.3.0`. Please refer to the specific version doc to find the right variables.
 
@@ -126,8 +140,9 @@ The supported products are `consul`, `nomad`, `vault`, `boundary` and `k3s`, and
 | `-t`, `--tls` | Use HTTPS and set the CA cert variable (eg: `CONSUL_CACERT`) |
 | `-a`, `--acl` | Set the bootstrap token variable (Consul and Nomad) |
 | `-i`, `--insecure` | Skip TLS verification (eg: `CONSUL_HTTP_SSL_VERIFY=false`) |
-| `-u`, `--unset` | Print `unset` commands for the variables instead of `export` |
+| `-u`, `--unset` | Print unset commands for the variables instead of export (including `KUBECONFIG` for `k3s`) |
 | `-s`, `--server` | Point at this server instead of the first running one |
+| `--shell` | Output format: `posix` (default), `fish`, `powershell`, or `json` |
 
 The variables point at the first running server. Use `--server` (`-s`) to pick another one, eg: `shikari env -n murphy -s srv-02 nomad`.
 
@@ -158,16 +173,25 @@ The `start` command starts all the VMs in a stopped cluster.
 $ shikari start -n <cluster-name>
 ```
 
-> NOTE: `create`, `scale`, `start`, `stop` and `destroy` work on up to 3 VMs at a time. Set `SHIKARI_PARALLELISM` to change that, eg: `SHIKARI_PARALLELISM=1` handles one VM after another. A `start` or a delete that fails is retried once.
+### Restart
+
+The `restart` command stops any running VMs in a cluster and starts all VMs in the cluster.
+
+```
+$ shikari restart -n <cluster-name>
+```
+
+> NOTE: `create`, `scale`, `start`, `stop`, `restart` and `destroy` work on up to 3 VMs at a time, prefixing output lines with `[<vm-name>]` and cancelling cleanly on `Ctrl+C`. Set `SHIKARI_PARALLELISM` to change concurrency, eg: `SHIKARI_PARALLELISM=1` handles one VM after another. A `start` or a delete that fails is retried once.
 
 ### Shell
 
 > Introduced in v0.6.0
 
-The `shell` command gets you a shell inside the VM
+The `shell` command gets you a shell inside the VM. Pass either the full VM name or `-n <cluster>` with the short instance name:
 
 ```
 $ shikari shell <vm-name>
+$ shikari shell -n murphy srv-01
 ```
 
 ### Exec
@@ -181,7 +205,7 @@ The `exec` command takes a command as argument and executes the command against 
 | `-c` | Runs only against the `client` VMs |
 | `-i <instance name>` | Targets a specific instance by its name (eg: `srv-01` or `cli-02`) |
 
-Pass `-q` to print only the output of the commands, without the `Running command against` headers.
+Pass `-q` to print only the output of the commands, without the `Running command against` headers, and `-p` (`--parallel`) to run commands across target VMs in parallel (output is buffered and printed cleanly per VM).
 
 One of the flags is required. A single argument is run by a shell inside the VM, so it can use pipes and variables (eg: `'cat /etc/hosts | grep srv'`). Multiple arguments are run as-is, keeping their quoting (eg: `-- sh -c 'echo $HOSTNAME'`). `exec` exits with the worst exit status of the remote commands.
 
@@ -209,9 +233,9 @@ The `scale` command adds or removes VMs in an existing cluster. Pass the number 
 $ shikari scale -n murphy -c 5
 ```
 
-New VMs take the lowest free numbers (eg: `cli-02` if it was removed earlier), and are created with the cluster's template and architecture unless `-t` or `-a` is passed. `-e` and `-i` work as they do for `create`.
+New VMs take the lowest free numbers (eg: `cli-02` if it was removed earlier), and are created with the cluster's template and architecture unless `-t` or `-a` is passed. `-e`, `-i`, `--cpus`/`--memory`/`--disk` (and per-role variants), and `--network` work as they do for `create`.
 
-Scaling down removes the highest numbered VMs, and needs `-f` to confirm. Scaling both roles to 0 is refused, use `destroy` instead.
+Scaling down removes the highest numbered VMs, and needs `-f` to confirm. Pass `--pre-destroy <command>` to run a command inside each VM being removed before deleting it (eg: `--pre-destroy 'consul leave'`); if the hook fails on a VM, that VM is not deleted. Scaling both roles to 0 is refused, use `destroy` instead.
 
 ```
 $ shikari scale -n murphy -s 1 -f
@@ -223,6 +247,14 @@ The `destroy` command destroys the cluster as long as all the VMs in the cluster
 
 ```
 $ shikari destroy -f -n murphy
+```
+
+### Doctor
+
+The `doctor` command checks local prerequisites and environment readiness (`limactl` version `>= v0.17.0`, host OS/arch, networking backend, `~/.shikari/*.hclic` licenses, and existing clusters). Pass `-o json` for JSON output.
+
+```
+$ shikari doctor
 ```
 
 ### License
@@ -243,7 +275,7 @@ If a license environment variable is specified manually, e.g. `--env CONSUL_LICE
 
 ## Shell Completion
 
-`shikari completion <shell>` prints a completion script for `bash`, `zsh`, `fish` or `powershell`. Run `shikari completion <shell> --help` for all the options.
+`shikari completion <shell>` prints a completion script for `bash`, `zsh`, `fish` or `powershell`. Dynamic completions are built in for cluster names (`-n`), cluster instances (`exec -i`, `env -s`), running VMs (`shell`), comma-separated `env` products, and `-o`/`--shell` output formats. Run `shikari completion <shell> --help` for all the options.
 
 **zsh** (completion must be enabled, eg: `autoload -U compinit; compinit` in `~/.zshrc`):
 
