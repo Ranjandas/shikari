@@ -11,24 +11,36 @@ import (
 )
 
 // DefaultParallelism is how many limactl commands run at once, unless
-// SHIKARI_PARALLELISM says otherwise.
+// config or SHIKARI_PARALLELISM says otherwise.
 const DefaultParallelism = 3
+
+var configParallelism = DefaultParallelism
+
+// SetConfigParallelism sets the fallback parallelism loaded from user config.
+// SHIKARI_PARALLELISM still takes precedence when set.
+func SetConfigParallelism(n int) {
+	if n >= 1 {
+		configParallelism = n
+	} else {
+		configParallelism = DefaultParallelism
+	}
+}
 
 // retryDelay is how long to wait before retrying a failed command.
 var retryDelay = 3 * time.Second
 
 // Parallelism returns how many limactl commands to run at once, from
-// SHIKARI_PARALLELISM, eg: 1 to run them one after another.
+// SHIKARI_PARALLELISM, else user config, else DefaultParallelism.
 func Parallelism() int {
 	value := os.Getenv("SHIKARI_PARALLELISM")
 	if value == "" {
-		return DefaultParallelism
+		return configParallelism
 	}
 
 	n, err := strconv.Atoi(value)
 	if err != nil || n < 1 {
 		fmt.Fprintf(os.Stderr, "ignoring SHIKARI_PARALLELISM=%q, it must be a number above 0\n", value)
-		return DefaultParallelism
+		return configParallelism
 	}
 
 	return n

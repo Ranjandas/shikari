@@ -21,8 +21,14 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/ranjandas/shikari/app/config"
+	"github.com/ranjandas/shikari/app/lima"
 	"github.com/spf13/cobra"
 )
+
+type configCtxKey struct{}
+
+var configFile string
 
 // rootCmd represents the base command when called without any subcommands
 var rootCmd = &cobra.Command{
@@ -34,9 +40,33 @@ Shikari helps you spin up VMs (using lima) aimed at setting up distributed
 clusters. Primarily aimed at Nomad and Consul clusters.`,
 	// Errors are printed by cobra, the usage is only useful for flag errors
 	SilenceUsage: true,
-	// Uncomment the following line if your bare application
-	// has an action associated with it:
-	// Run: func(cmd *cobra.Command, args []string) { },
+	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		cfg, err := config.Load(configFile)
+		if err != nil {
+			return err
+		}
+
+		lima.SetConfigParallelism(cfg.Parallelism)
+		ctx := cmd.Context()
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		cmd.SetContext(context.WithValue(ctx, configCtxKey{}, cfg))
+		return nil
+	},
+}
+
+func configFromCmd(cmd *cobra.Command) config.Config {
+	if cmd != nil && cmd.Context() != nil {
+		if cfg, ok := cmd.Context().Value(configCtxKey{}).(config.Config); ok {
+			return cfg
+		}
+	}
+	cfg, err := config.Load(configFile)
+	if err != nil {
+		return config.Default()
+	}
+	return cfg
 }
 
 // Execute adds all child commands to the root command and sets flags appropriately.
@@ -52,13 +82,5 @@ func Execute() {
 }
 
 func init() {
-	// Here you will define your flags and configuration settings.
-	// Cobra supports persistent flags, which, if defined here,
-	// will be global for your application.
-
-	// rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file (default is $HOME/.shikari.yaml)")
-
-	// Cobra also supports local flags, which will only run
-	// when this action is called directly.
-	// rootCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
+	rootCmd.PersistentFlags().StringVar(&configFile, "config", "", "config file (default is ~/.shikari/config.yaml)")
 }
