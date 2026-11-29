@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -165,18 +166,29 @@ func DeleteLimaVMContext(ctx context.Context, vmName string, force bool) error {
 // arguments are run as-is, keeping their quoting, eg: sh -c 'echo $HOSTNAME'.
 // Nothing is ever interpreted by a shell on the host.
 func ExecLimaVM(vmName string, args []string, quiet bool) error {
+	return ExecLimaVMContext(context.Background(), vmName, args, quiet)
+}
 
+// ExecLimaVMContext runs a command inside the VM, respecting ctx cancellation.
+func ExecLimaVMContext(ctx context.Context, vmName string, args []string, quiet bool) error {
 	if !quiet {
 		fmt.Printf("\nRunning command against: %s\n\n", vmName)
 	}
 
-	cmd := exec.Command("limactl", execArgs(vmName, args)...)
+	return ExecLimaVMTo(ctx, vmName, args, os.Stdout, os.Stderr)
+}
 
-	// Set the output to os.Stdout and os.Stderr
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
+// ExecLimaVMTo runs a command inside the VM and writes its stdout/stderr to the
+// provided writers.
+func ExecLimaVMTo(ctx context.Context, vmName string, args []string, stdout, stderr io.Writer) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 
-	// Run the command
+	cmd := exec.CommandContext(ctx, "limactl", execArgs(vmName, args)...)
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("error executing command against VM %s: %w", vmName, err)
 	}

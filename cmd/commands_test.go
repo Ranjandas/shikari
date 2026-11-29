@@ -202,3 +202,136 @@ func TestEnvProductRegistryFormatting(t *testing.T) {
 		t.Errorf("vault unset = %q, want %q", gotVaultUnset, wantVaultUnset)
 	}
 }
+
+func TestEnvShellFormats(t *testing.T) {
+	base := ClientConfigOpts{
+		Name:       "murphy",
+		ACL:        true,
+		serverAddr: "192.168.105.10",
+	}
+
+	t.Run("fish export and unset", func(t *testing.T) {
+		c := base
+		c.Shell = "fish"
+		got, err := c.getProductVariables("consul")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "set -gx CONSUL_HTTP_ADDR http://192.168.105.10:8500\nset -gx CONSUL_HTTP_TOKEN root"
+		if got != want {
+			t.Errorf("fish export =\n%s\nwant:\n%s", got, want)
+		}
+
+		c.Unset = true
+		got, err = c.getProductVariables("k3s")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != "set -e KUBECONFIG" {
+			t.Errorf("fish unset k3s = %q", got)
+		}
+	})
+
+	t.Run("powershell export and unset", func(t *testing.T) {
+		c := base
+		c.Shell = "powershell"
+		got, err := c.getProductVariables("consul")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := `$env:CONSUL_HTTP_ADDR = "http://192.168.105.10:8500"` + "\n" + `$env:CONSUL_HTTP_TOKEN = "root"`
+		if got != want {
+			t.Errorf("powershell export =\n%s\nwant:\n%s", got, want)
+		}
+
+		c.Unset = true
+		got, err = c.getProductVariables("k3s")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != "Remove-Item Env:KUBECONFIG -ErrorAction SilentlyContinue" {
+			t.Errorf("powershell unset k3s = %q", got)
+		}
+	})
+
+	t.Run("json export", func(t *testing.T) {
+		var out bytes.Buffer
+		c := base
+		c.Shell = "json"
+		c.out = &out
+		if err := c.printProductsJSON([]string{"consul", "nomad"}); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.String(), `"CONSUL_HTTP_ADDR": "http://192.168.105.10:8500"`) ||
+			!strings.Contains(out.String(), `"NOMAD_ADDR": "http://192.168.105.10:4646"`) {
+			t.Errorf("json output =\n%s", out.String())
+		}
+	})
+}
+
+func TestResolveShellTarget(t *testing.T) {
+	limatest.Install(t,
+		`{"name":"murphy-srv-01","status":"Running","config":{"env":{"SHIKARI_CLUSTER_NAME":"murphy"}}}`,
+		`{"name":"murphy-cli-01","status":"Stopped","config":{"env":{"SHIKARI_CLUSTER_NAME":"murphy"}}}`,
+	)
+
+	got, err := resolveShellTarget("murphy", "srv-01")
+	if err != nil || got != "murphy-srv-01" {
+		t.Errorf("resolveShellTarget(murphy, srv-01) = %q, %v", got, err)
+	}
+
+	got, err = resolveShellTarget("", "murphy-srv-01")
+	if err != nil || got != "murphy-srv-01" {
+		t.Errorf("resolveShellTarget('', murphy-srv-01) = %q, %v", got, err)
+	}
+
+	if _, err := resolveShellTarget("murphy", "cli-01"); err == nil {
+		t.Error("resolveShellTarget(stopped cli-01) succeeded, want error")
+	}
+}
+
+func TestExecParallel(t *testing.T) {
+	fake := limatest.Install(t,
+		`{"name":"murphy-srv-01","status":"Running","config":{"env":{"SHIKARI_CLUSTER_NAME":"murphy"}}}`,
+		`{"name":"murphy-srv-02","status":"Running","config":{"env":{"SHIKARI_CLUSTER_NAME":"murphy"}}}`,
+	)
+
+	var out bytes.Buffer
+	c := newExecCmd()
+	c.SetOut(&out)
+	c.SetArgs([]string{"-n", "murphy", "-s", "--parallel", "echo ok"})
+	if err := c.Execute(); err != nil {
+		t.Fatalf("exec --parallel = %v", err)
+	}
+
+	if !strings.Contains(out.String(), "Running command against: murphy-srv-01") ||
+		!strings.Contains(out.String(), "Running command against: murphy-srv-02") {
+		t.Errorf("output =\n%s", out.String())
+	}
+
+	if len(fake.Calls()) != 2 {
+		t.Errorf("calls = %v, want 2", fake.Calls())
+	}
+}
+
+func TestRestartCommand(t *testing.T) {
+	fake := limatest.Install(t,
+		`{"name":"murphy-srv-01","status":"Running","config":{"env":{"SHIKARI_CLUSTER_NAME":"murphy"}}}`,
+		`{"name":"murphy-cli-01","status":"Stopped","config":{"env":{"SHIKARI_CLUSTER_NAME":"murphy"}}}`,
+	)
+
+	c := newRestartCmd()
+	c.SetArgs([]string{"-n", "murphy"})
+	if err := c.Execute(); err != nil {
+		t.Fatalf("restart = %v", err)
+	}
+
+	want := [][]string{
+		{"start", "murphy-cli-01"},
+		{"start", "murphy-srv-01"},
+		{"stop", "murphy-srv-01"},
+	}
+	if got := fake.Calls(); !reflect.DeepEqual(got, want) {
+		t.Errorf("restart calls = %v, want %v", got, want)
+	}
+}

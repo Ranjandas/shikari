@@ -110,6 +110,43 @@ func completeEnvProducts(_ *cobra.Command, args []string, toComplete string) ([]
 	return suggestions, cobra.ShellCompDirectiveNoFileComp
 }
 
+func completeShellArgs(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+	if len(args) > 0 {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+
+	if cmd != nil {
+		if clusterName, _ := cmd.Flags().GetString("name"); clusterName != "" {
+			instances, err := lima.GetClusterInstances(clusterName)
+			if err != nil {
+				return nil, cobra.ShellCompDirectiveNoFileComp
+			}
+			prefix := clusterName + "-"
+			var names []string
+			for _, vm := range lima.GetInstancesByStatus(instances, "running") {
+				short := strings.TrimPrefix(vm.Name, prefix)
+				if strings.HasPrefix(short, toComplete) {
+					names = append(names, short)
+				}
+			}
+			sort.Strings(names)
+			return names, cobra.ShellCompDirectiveNoFileComp
+		}
+	}
+
+	return completeRunningVMs(cmd, args, toComplete)
+}
+
+func completeEnvShell(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+	var out []string
+	for _, s := range validShells {
+		if strings.HasPrefix(s, toComplete) {
+			out = append(out, s)
+		}
+	}
+	return out, cobra.ShellCompDirectiveNoFileComp
+}
+
 func completeListOutput(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 	var out []string
 	for _, fmtName := range []string{"table", "json"} {

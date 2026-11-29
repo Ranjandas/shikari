@@ -4,6 +4,7 @@ Copyright © 2024 Ranjandas Athiyanathum Poyil thejranjan@gmail.com
 package cmd
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -26,6 +27,11 @@ type productSpec struct {
 	httpPort       int
 	httpsPort      int
 	bootstrapToken string
+}
+
+type envEntry struct {
+	Key   string
+	Value string
 }
 
 var productSpecs = map[string]productSpec{
@@ -68,7 +74,10 @@ var productSpecs = map[string]productSpec{
 	},
 }
 
-var validProducts = []string{"consul", "nomad", "vault", "boundary", "k3s"}
+var (
+	validProducts = []string{"consul", "nomad", "vault", "boundary", "k3s"}
+	validShells   = []string{"posix", "fish", "powershell", "json"}
+)
 
 var envCmd = newEnvCmd()
 
@@ -91,6 +100,11 @@ export NOMAD_CACERT=xxx/nomad-agent-ca.pem
 The first running server is used, unless one is picked with --server:
 shikari env -n murphy -s srv-02 nomad`,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			shellFmt := opts.shellFormat()
+			if !isValidShell(shellFmt) {
+				return fmt.Errorf("invalid shell format %q. Supported shell formats %v", shellFmt, validShells)
+			}
+
 			instances, err := lima.GetClusterInstances(opts.Name)
 			if err != nil {
 				return err
@@ -108,10 +122,14 @@ shikari env -n murphy -s srv-02 nomad`,
 			runOpts := opts
 			runOpts.instances = instances
 			runOpts.out = cmd.OutOrStdout()
-			products := args[0]
+			products := strings.Split(args[0], ",")
+
+			if shellFmt == "json" {
+				return runOpts.printProductsJSON(products)
+			}
 
 			var errs []error
-			for _, product := range strings.Split(products, ",") {
+			for _, product := range products {
 				if isValidProduct(product) {
 					if err := runOpts.printClientConfigEnvs(product); err != nil {
 						errs = append(errs, err)
@@ -131,7 +149,9 @@ shikari env -n murphy -s srv-02 nomad`,
 	c.Flags().BoolVarP(&opts.Insecure, "insecure", "i", false, "prints the skip TLS Verify variables")
 	c.Flags().BoolVarP(&opts.Unset, "unset", "u", false, "unset the variables instead of export")
 	c.Flags().StringVarP(&opts.Server, "server", "s", "", "server to point at, eg: srv-02 (default: the first running server)")
+	c.Flags().StringVar(&opts.Shell, "shell", "posix", "output shell format: posix, fish, powershell, or json")
 	_ = c.RegisterFlagCompletionFunc("server", completeClusterInstances(true))
+	_ = c.RegisterFlagCompletionFunc("shell", completeEnvShell)
 	c.ValidArgsFunction = completeEnvProducts
 
 	return c
@@ -148,15 +168,32 @@ type ClientConfigOpts struct {
 	Insecure bool
 	Unset    bool
 	Server   string
+	Shell    string
 
 	instances  []lima.LimaVM
 	serverAddr string
 	out        io.Writer
 }
 
+func (c *ClientConfigOpts) shellFormat() string {
+	if c.Shell == "" {
+		return "posix"
+	}
+	return c.Shell
+}
+
 func isValidProduct(product string) bool {
 	for _, p := range validProducts {
 		if product == p {
+			return true
+		}
+	}
+	return false
+}
+
+func isValidShell(shell string) bool {
+	for _, s := range validShells {
+		if shell == s {
 			return true
 		}
 	}
@@ -180,35 +217,119 @@ func (c *ClientConfigOpts) printClientConfigEnvs(product string) error {
 	return nil
 }
 
+func (c *ClientConfigOpts) printProductsJSON(products []string) error {
+	var errs []error
+	envMap := map[string]string{}
+	var unsetKeys []string
+
+	for _, product := range products {
+		if !isValidProduct(product) {
+			errs = append(errs, fmt.Errorf("invalid product name %s. Supported product names %v", product, validProducts))
+			continue
+		}
+
+		entries, keys, err := c.productEntries(product)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", product, err))
+			continue
+		}
+
+		if c.Unset {
+			unsetKeys = append(unsetKeys, keys...)
+		} else {
+			for _, e := range entries {
+				envMap[e.Key] = e.Value
+			}
+		}
+	}
+
+	if len(errs) > 0 {
+		return errors.Join(errs...)
+	}
+
+	enc := json.NewEncoder(c.writer())
+	enc.SetIndent("", "  ")
+	if c.Unset {
+		return enc.Encode(map[string][]string{"unset": unsetKeys})
+	}
+	return enc.Encode(envMap)
+}
+
 func (c *ClientConfigOpts) getProductVariables(product string) (string, error) {
+	entries, unsetKeys, err := c.productEntries(product)
+	if err != nil {
+		return "", err
+	}
+
+	shellFmt := c.shellFormat()
+	if c.Unset {
+		return formatUnset(unsetKeys, shellFmt), nil
+	}
+	return formatExport(entries, shellFmt), nil
+}
+
+func formatExport(entries []envEntry, shellFmt string) string {
+	lines := make([]string, 0, len(entries))
+	for _, e := range entries {
+		switch shellFmt {
+		case "fish":
+			lines = append(lines, fmt.Sprintf("set -gx %s %s", e.Key, e.Value))
+		case "powershell":
+			lines = append(lines, fmt.Sprintf(`$env:%s = "%s"`, e.Key, e.Value))
+		default:
+			lines = append(lines, fmt.Sprintf("export %s=%s", e.Key, e.Value))
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func formatUnset(keys []string, shellFmt string) string {
+	lines := make([]string, 0, len(keys))
+	for _, k := range keys {
+		switch shellFmt {
+		case "fish":
+			lines = append(lines, fmt.Sprintf("set -e %s", k))
+		case "powershell":
+			lines = append(lines, fmt.Sprintf("Remove-Item Env:%s -ErrorAction SilentlyContinue", k))
+		default:
+			lines = append(lines, fmt.Sprintf("unset %s", k))
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (c *ClientConfigOpts) productEntries(product string) ([]envEntry, []string, error) {
 	if product == "k3s" {
-		return c.getK3SVariables()
+		if c.Unset {
+			return nil, []string{"KUBECONFIG"}, nil
+		}
+		vm, ok := c.firstServer()
+		if !ok {
+			return nil, nil, fmt.Errorf("instance %s-srv-01 not found", c.Name)
+		}
+		if err := c.copyK3SKubeConfig(vm); err != nil {
+			return nil, nil, fmt.Errorf("error copying KUBECONFIG for cluster %s: %w", c.Name, err)
+		}
+		return []envEntry{{Key: "KUBECONFIG", Value: fmt.Sprintf("%s/k3s.yaml", vm.Dir)}}, nil, nil
 	}
 
 	spec, ok := productSpecs[product]
 	if !ok {
-		return "", fmt.Errorf("invalid product name %s. Supported product names %v", product, validProducts)
+		return nil, nil, fmt.Errorf("invalid product name %s. Supported product names %v", product, validProducts)
 	}
 
-	return c.formatProductVariables(product, spec)
-}
-
-func (c *ClientConfigOpts) formatProductVariables(product string, spec productSpec) (string, error) {
 	if c.Unset {
-		lines := []string{fmt.Sprintf("unset %s", spec.addrVar)}
+		keys := []string{spec.addrVar}
 		if spec.tokenVar != "" {
-			lines = append(lines, fmt.Sprintf("unset %s", spec.tokenVar))
+			keys = append(keys, spec.tokenVar)
 		}
-		lines = append(lines,
-			fmt.Sprintf("unset %s", spec.insecureVar),
-			fmt.Sprintf("unset %s", spec.caCertVar),
-		)
-		return strings.Join(lines, "\n"), nil
+		keys = append(keys, spec.insecureVar, spec.caCertVar)
+		return nil, keys, nil
 	}
 
 	addr, err := c.getServerAddress()
 	if err != nil {
-		return "", err
+		return nil, nil, err
 	}
 
 	scheme := "http://"
@@ -218,23 +339,20 @@ func (c *ClientConfigOpts) formatProductVariables(product string, spec productSp
 		port = spec.httpsPort
 	}
 
-	lines := []string{
-		fmt.Sprintf("export %s=%s%s:%d", spec.addrVar, scheme, addr, port),
+	entries := []envEntry{
+		{Key: spec.addrVar, Value: fmt.Sprintf("%s%s:%d", scheme, addr, port)},
 	}
-
 	if c.TLS {
-		lines = append(lines, fmt.Sprintf("export %s=%s", spec.caCertVar, c.getTLSCaCertPath(product)))
+		entries = append(entries, envEntry{Key: spec.caCertVar, Value: c.getTLSCaCertPath(product)})
 	}
-
 	if c.ACL && spec.tokenVar != "" {
-		lines = append(lines, fmt.Sprintf("export %s=%s", spec.tokenVar, spec.bootstrapToken))
+		entries = append(entries, envEntry{Key: spec.tokenVar, Value: spec.bootstrapToken})
 	}
-
 	if c.Insecure {
-		lines = append(lines, fmt.Sprintf("export %s=%s", spec.insecureVar, spec.insecureVal))
+		entries = append(entries, envEntry{Key: spec.insecureVar, Value: spec.insecureVal})
 	}
 
-	return strings.Join(lines, "\n"), nil
+	return entries, nil, nil
 }
 
 // getServerAddress returns the address of the server picked with --server, or
@@ -321,21 +439,7 @@ func (c *ClientConfigOpts) firstServer() (lima.LimaVM, bool) {
 }
 
 func (c *ClientConfigOpts) getK3SVariables() (string, error) {
-	if c.Unset {
-		return "unset KUBECONFIG", nil
-	}
-
-	vm, ok := c.firstServer()
-	if !ok {
-		return "", fmt.Errorf("instance %s-srv-01 not found", c.Name)
-	}
-
-	err := c.copyK3SKubeConfig(vm)
-	if err != nil {
-		return "", fmt.Errorf("error copying KUBECONFIG for cluster %s: %w", c.Name, err)
-	}
-
-	return fmt.Sprintf("export KUBECONFIG=%s/k3s.yaml", vm.Dir), nil
+	return c.getProductVariables("k3s")
 }
 
 func (c *ClientConfigOpts) copyK3SKubeConfig(vm lima.LimaVM) error {
