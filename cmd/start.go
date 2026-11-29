@@ -41,7 +41,7 @@ $ shikari start -n murphy`,
 			}
 
 			// A start that fails is retried once, as it is safe to repeat
-			return lima.RunAll(lima.Names(stoppedInstances), lima.Parallelism(), 1, lima.StartLimaVM)
+			return lima.RunAllContext(cmd.Context(), lima.Names(stoppedInstances), lima.Parallelism(), 1, lima.StartLimaVMContext)
 		},
 	}
 

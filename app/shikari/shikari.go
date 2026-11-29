@@ -1,6 +1,7 @@
 package shikari
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -14,6 +15,10 @@ import (
 )
 
 func (c ShikariCluster) CreateCluster(scale bool) error {
+	return c.CreateClusterContext(context.Background(), scale)
+}
+
+func (c ShikariCluster) CreateClusterContext(ctx context.Context, scale bool) error {
 
 	if !c.validateName() {
 		return fmt.Errorf("invalid cluster name %q: cluster name can only contain alphanumeric characters", c.Name)
@@ -110,7 +115,7 @@ func (c ShikariCluster) CreateCluster(scale bool) error {
 
 		// A spawn that fails is not retried, as the half-created VM would make the
 		// retry fail with a different error
-		err := lima.RunAll(vmsToCreate, lima.Parallelism(), 0, func(vmName string) error {
+		err := lima.RunAllContext(ctx, vmsToCreate, lima.Parallelism(), 0, func(ctx context.Context, vmName string) error {
 			vmSetter := setter.clone()
 			mode := c.getInstanceMode(vmName)
 			vmSetter.setEnv("SHIKARI_VM_MODE", mode)
@@ -126,7 +131,7 @@ func (c ShikariCluster) CreateCluster(scale bool) error {
 				vmSetter.set(".disk", disk)
 			}
 
-			return lima.SpawnLimaVM(vmName, c.Arch, tmpl, vmSetter.expression())
+			return lima.SpawnLimaVMContext(ctx, vmName, c.Arch, tmpl, vmSetter.expression())
 		})
 		if err != nil {
 			errs = append(errs, err)
@@ -134,8 +139,8 @@ func (c ShikariCluster) CreateCluster(scale bool) error {
 	}
 
 	if len(vmsToDestroy) > 0 {
-		err := lima.RunAll(vmsToDestroy, lima.Parallelism(), 1, func(vmName string) error {
-			return lima.DeleteLimaVM(vmName, c.Force)
+		err := lima.RunAllContext(ctx, vmsToDestroy, lima.Parallelism(), 1, func(ctx context.Context, vmName string) error {
+			return lima.DeleteLimaVMContext(ctx, vmName, c.Force)
 		})
 		if err != nil {
 			errs = append(errs, err)

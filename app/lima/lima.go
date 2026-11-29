@@ -2,6 +2,7 @@ package lima
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -88,60 +89,73 @@ func GetInstancesByStatus(instances []LimaVM, status string) []LimaVM {
 	return filteredInstances
 }
 
+func runPrefixedLimaCmd(ctx context.Context, vmName string, args ...string) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	cmd := exec.CommandContext(ctx, "limactl", args...)
+	stdout := newPrefixWriter(os.Stdout, &outputMu, vmName)
+	stderr := newPrefixWriter(os.Stderr, &outputMu, vmName)
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+
+	err := cmd.Run()
+	_ = stdout.Flush()
+	_ = stderr.Flush()
+
+	return err
+}
+
 func StopLimaVM(vmName string) error {
-	// Define the command to spawn a Lima VM
-	cmd := exec.Command("limactl", "stop", vmName)
+	return StopLimaVMContext(context.Background(), vmName)
+}
 
-	// Set the output to os.Stdout and os.Stderr
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-
-	// Run the command
-	if err := cmd.Run(); err != nil {
+func StopLimaVMContext(ctx context.Context, vmName string) error {
+	if err := runPrefixedLimaCmd(ctx, vmName, "stop", vmName); err != nil {
 		return fmt.Errorf("error stopping Lima VM %s: %w", vmName, err)
 	}
 
-	fmt.Printf("Lima VM %s stopped successfully.\n", vmName)
+	outputMu.Lock()
+	fmt.Printf("[%s] Lima VM %s stopped successfully.\n", vmName, vmName)
+	outputMu.Unlock()
 
 	return nil
 }
 
 func StartLimaVM(vmName string) error {
-	// Define the command to spawn a Lima VM
-	cmd := exec.Command("limactl", "start", vmName)
+	return StartLimaVMContext(context.Background(), vmName)
+}
 
-	// Set the output to os.Stdout and os.Stderr
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-
-	// Run the command
-	if err := cmd.Run(); err != nil {
+func StartLimaVMContext(ctx context.Context, vmName string) error {
+	if err := runPrefixedLimaCmd(ctx, vmName, "start", vmName); err != nil {
 		return fmt.Errorf("error starting Lima VM %s: %w", vmName, err)
 	}
 
-	fmt.Printf("Lima VM %s started successfully.\n", vmName)
+	outputMu.Lock()
+	fmt.Printf("[%s] Lima VM %s started successfully.\n", vmName, vmName)
+	outputMu.Unlock()
 
 	return nil
 }
 
 func DeleteLimaVM(vmName string, force bool) error {
-	cmd := exec.Command("limactl", "delete", vmName)
+	return DeleteLimaVMContext(context.Background(), vmName, force)
+}
 
+func DeleteLimaVMContext(ctx context.Context, vmName string, force bool) error {
+	args := []string{"delete", vmName}
 	if force {
-		// Force destroy the VMs
-		cmd = exec.Command("limactl", "delete", "-f", vmName)
+		args = []string{"delete", "-f", vmName}
 	}
 
-	// Set the output to os.Stdout and os.Stderr
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-
-	// Run the command
-	if err := cmd.Run(); err != nil {
+	if err := runPrefixedLimaCmd(ctx, vmName, args...); err != nil {
 		return fmt.Errorf("error deleting Lima VM %s: %w", vmName, err)
 	}
 
-	fmt.Printf("Lima VM %s deleted successfully.\n", vmName)
+	outputMu.Lock()
+	fmt.Printf("[%s] Lima VM %s deleted successfully.\n", vmName, vmName)
+	outputMu.Unlock()
 
 	return nil
 }
@@ -183,19 +197,18 @@ func execArgs(vmName string, args []string) []string {
 
 // SpawnLimaVM creates and starts a Lima VM.
 func SpawnLimaVM(vmName string, arch string, tmpl string, yqExpression string) error {
-	// Define the command to spawn a Lima VM
-	cmd := exec.Command("limactl", "start", "--name", vmName, tmpl, "--arch", arch, "--tty=false", "--set", yqExpression)
+	return SpawnLimaVMContext(context.Background(), vmName, arch, tmpl, yqExpression)
+}
 
-	// Set the output to os.Stdout and os.Stderr
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-
-	// Run the command
-	if err := cmd.Run(); err != nil {
+// SpawnLimaVMContext creates and starts a Lima VM, respecting ctx cancellation.
+func SpawnLimaVMContext(ctx context.Context, vmName string, arch string, tmpl string, yqExpression string) error {
+	if err := runPrefixedLimaCmd(ctx, vmName, "start", "--name", vmName, tmpl, "--arch", arch, "--tty=false", "--set", yqExpression); err != nil {
 		return fmt.Errorf("error spawning Lima VM %s: %w", vmName, err)
 	}
 
-	fmt.Printf("Lima VM %s spawned successfully.\n", vmName)
+	outputMu.Lock()
+	fmt.Printf("[%s] Lima VM %s spawned successfully.\n", vmName, vmName)
+	outputMu.Unlock()
 
 	return nil
 }
