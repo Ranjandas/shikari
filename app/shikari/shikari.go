@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 
 	lima "github.com/ranjandas/shikari/app/lima"
 )
@@ -115,35 +116,93 @@ func (c ShikariCluster) CreateClusterContext(ctx context.Context, scale bool) er
 
 		// A spawn that fails is not retried, as the half-created VM would make the
 		// retry fail with a different error
-		err := lima.RunAllContext(ctx, vmsToCreate, lima.Parallelism(), 0, func(ctx context.Context, vmName string) error {
-			vmSetter := setter.clone()
-			mode := c.getInstanceMode(vmName)
-			vmSetter.setEnv("SHIKARI_VM_MODE", mode)
+		var createdMu sync.Mutex
+		var created []string
 
-			cpus, memory, disk := c.resourcesForMode(mode)
-			if cpus > 0 {
-				vmSetter.setInt(".cpus", cpus)
-			}
-			if memory != "" {
-				vmSetter.set(".memory", memory)
-			}
-			if disk != "" {
-				vmSetter.set(".disk", disk)
-			}
+		spawnBatch := func(batch []string, batchSetter yqSetter) error {
+			return lima.RunAllContext(ctx, batch, lima.Parallelism(), 0, func(ctx context.Context, vmName string) error {
+				vmSetter := batchSetter.clone()
+				mode := c.getInstanceMode(vmName)
+				vmSetter.setEnv("SHIKARI_VM_MODE", mode)
 
-			return lima.SpawnLimaVMContext(ctx, vmName, c.Arch, tmpl, vmSetter.expression())
-		})
-		if err != nil {
-			errs = append(errs, err)
+				cpus, memory, disk := c.resourcesForMode(mode)
+				if cpus > 0 {
+					vmSetter.setInt(".cpus", cpus)
+				}
+				if memory != "" {
+					vmSetter.set(".memory", memory)
+				}
+				if disk != "" {
+					vmSetter.set(".disk", disk)
+				}
+
+				if err := lima.SpawnLimaVMContext(ctx, vmName, c.Arch, tmpl, vmSetter.expression()); err != nil {
+					return err
+				}
+
+				createdMu.Lock()
+				created = append(created, vmName)
+				createdMu.Unlock()
+				return nil
+			})
+		}
+
+		var spawnErr error
+		if !scale && c.Ordered {
+			servers, clients := splitByRole(vmsToCreate, c.Name)
+			if len(servers) > 0 {
+				spawnErr = spawnBatch(servers, setter)
+			}
+			if spawnErr == nil && len(clients) > 0 {
+				clientSetter := setter.clone()
+				if serverIPs := collectServerIPs(servers); len(serverIPs) > 0 {
+					_ = clientSetter.setEnv("SHIKARI_SERVER_IPS", strings.Join(serverIPs, ","))
+				}
+				spawnErr = spawnBatch(clients, clientSetter)
+			}
+		} else {
+			spawnErr = spawnBatch(vmsToCreate, setter)
+		}
+
+		if spawnErr != nil {
+			errs = append(errs, spawnErr)
+			if !scale && c.Rollback && len(created) > 0 {
+				rollbackCtx := context.WithoutCancel(ctx)
+				if rbErr := lima.RunAllContext(rollbackCtx, created, lima.Parallelism(), 1, func(ctx context.Context, vmName string) error {
+					return lima.DeleteLimaVMContext(ctx, vmName, true)
+				}); rbErr != nil {
+					errs = append(errs, fmt.Errorf("rollback failed: %w", rbErr))
+				}
+			}
 		}
 	}
 
 	if len(vmsToDestroy) > 0 {
-		err := lima.RunAllContext(ctx, vmsToDestroy, lima.Parallelism(), 1, func(ctx context.Context, vmName string) error {
-			return lima.DeleteLimaVMContext(ctx, vmName, c.Force)
-		})
-		if err != nil {
-			errs = append(errs, err)
+		readyToDelete := vmsToDestroy
+		if c.PreDestroy != "" {
+			var hookMu sync.Mutex
+			readyToDelete = make([]string, 0, len(vmsToDestroy))
+			hookErr := lima.RunAllContext(ctx, vmsToDestroy, lima.Parallelism(), 0, func(ctx context.Context, vmName string) error {
+				if err := lima.ExecLimaVMContext(ctx, vmName, []string{c.PreDestroy}, false); err != nil {
+					return fmt.Errorf("pre-destroy hook failed on %s: %w", vmName, err)
+				}
+				hookMu.Lock()
+				readyToDelete = append(readyToDelete, vmName)
+				hookMu.Unlock()
+				return nil
+			})
+			if hookErr != nil {
+				errs = append(errs, hookErr)
+			}
+		}
+
+		if len(readyToDelete) > 0 {
+			err := lima.RunAllContext(ctx, readyToDelete, lima.Parallelism(), 1, func(ctx context.Context, vmName string) error {
+				return lima.DeleteLimaVMContext(ctx, vmName, c.Force)
+			})
+			if err != nil {
+				errs = append(errs, err)
+			}
 		}
 	}
 
@@ -404,4 +463,39 @@ func (c ShikariCluster) resourcesForMode(mode string) (int, string, string) {
 	}
 
 	return cpus, memory, disk
+}
+
+func splitByRole(vmNames []string, clusterName string) (servers, clients []string) {
+	clientPrefix := fmt.Sprintf("%s-cli-", clusterName)
+	for _, name := range vmNames {
+		if strings.HasPrefix(name, clientPrefix) {
+			clients = append(clients, name)
+		} else {
+			servers = append(servers, name)
+		}
+	}
+	return servers, clients
+}
+
+func collectServerIPs(serverNames []string) []string {
+	if len(serverNames) == 0 {
+		return nil
+	}
+
+	vms := make([]lima.LimaVM, 0, len(serverNames))
+	for _, name := range serverNames {
+		vms = append(vms, lima.LimaVM{Name: name, Status: "Running"})
+	}
+
+	addresses := lima.GetIPAddresses(vms)
+	sorted := append([]string{}, serverNames...)
+	sort.Strings(sorted)
+
+	var ips []string
+	for _, name := range sorted {
+		if ip := addresses[name]; ip != "" {
+			ips = append(ips, ip)
+		}
+	}
+	return ips
 }
