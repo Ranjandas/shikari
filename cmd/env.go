@@ -269,7 +269,7 @@ func (c *ClientConfigOpts) getNomadVariables() (string, error) {
 	}
 	scheme := "http://"
 	port := 4646
-	bootstrapToken := "00000000-0000-0000-0000-000000000000" // consul bootstrap token
+	bootstrapToken := "00000000-0000-0000-0000-000000000000" // nomad bootstrap token
 	caCertVar := ""
 
 	if c.TLS {
@@ -379,6 +379,10 @@ func (c *ClientConfigOpts) getBoundaryVariables() (string, error) {
 }
 
 func (c *ClientConfigOpts) getK3SVariables() (string, error) {
+	if c.Unset {
+		return "unset KUBECONFIG", nil
+	}
+
 	var k3sKubeConfig string
 
 	vm, ok := c.firstServer()
