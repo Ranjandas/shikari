@@ -19,6 +19,10 @@ func addNameFlag(cmd *cobra.Command, target *string, required bool) {
 	if required {
 		cmd.MarkFlagRequired("name")
 	}
+
+	if cmd.Name() != "create" {
+		_ = cmd.RegisterFlagCompletionFunc("name", completeClusterNames)
+	}
 }
 
 // addResourceFlags adds VM resource and network override flags to create and scale.

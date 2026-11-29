@@ -35,6 +35,7 @@ func newListCmd() *cobra.Command {
 	addNameFlag(c, &clusterName, false)
 	c.Flags().BoolVarP(&noHeader, "no-header", "", false, "skip the header from list output")
 	c.Flags().StringVarP(&listOutput, "output", "o", "table", "output format: table or json")
+	_ = c.RegisterFlagCompletionFunc("output", completeListOutput)
 
 	return c
 }

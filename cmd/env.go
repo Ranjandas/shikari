@@ -131,6 +131,8 @@ shikari env -n murphy -s srv-02 nomad`,
 	c.Flags().BoolVarP(&opts.Insecure, "insecure", "i", false, "prints the skip TLS Verify variables")
 	c.Flags().BoolVarP(&opts.Unset, "unset", "u", false, "unset the variables instead of export")
 	c.Flags().StringVarP(&opts.Server, "server", "s", "", "server to point at, eg: srv-02 (default: the first running server)")
+	_ = c.RegisterFlagCompletionFunc("server", completeClusterInstances(true))
+	c.ValidArgsFunction = completeEnvProducts
 
 	return c
 }
