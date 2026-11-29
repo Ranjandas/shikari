@@ -81,6 +81,10 @@ func (c ShikariCluster) CreateCluster(scale bool) error {
 	var errs []error
 
 	if len(vmsToCreate) > 0 {
+		if err := c.validateResources(); err != nil {
+			return err
+		}
+
 		if len(c.ImgPath) > 0 {
 			absolutePath, err := filepath.Abs(c.ImgPath)
 			if err != nil {
@@ -100,11 +104,27 @@ func (c ShikariCluster) CreateCluster(scale bool) error {
 			}
 		}
 
+		if c.Network != "" {
+			setter.setNetwork(c.Network)
+		}
+
 		// A spawn that fails is not retried, as the half-created VM would make the
 		// retry fail with a different error
 		err := lima.RunAll(vmsToCreate, lima.Parallelism(), 0, func(vmName string) error {
 			vmSetter := setter.clone()
-			vmSetter.setEnv("SHIKARI_VM_MODE", c.getInstanceMode(vmName))
+			mode := c.getInstanceMode(vmName)
+			vmSetter.setEnv("SHIKARI_VM_MODE", mode)
+
+			cpus, memory, disk := c.resourcesForMode(mode)
+			if cpus > 0 {
+				vmSetter.setInt(".cpus", cpus)
+			}
+			if memory != "" {
+				vmSetter.set(".memory", memory)
+			}
+			if disk != "" {
+				vmSetter.set(".disk", disk)
+			}
 
 			return lima.SpawnLimaVM(vmName, c.Arch, tmpl, vmSetter.expression())
 		})
@@ -317,4 +337,66 @@ func launchMode(scale bool) string {
 	}
 
 	return "create"
+}
+
+var sizePattern = regexp.MustCompile(`(?i)^\d+(\.\d+)?\s*(b|[kmgtpe]i?b?)$`)
+
+func (c ShikariCluster) validateResources() error {
+	for flag, cpus := range map[string]int{
+		"--cpus":        c.CPUs,
+		"--server-cpus": c.ServerCPUs,
+		"--client-cpus": c.ClientCPUs,
+	} {
+		if cpus < 0 {
+			return fmt.Errorf("invalid %s %d: must be greater than 0", flag, cpus)
+		}
+	}
+
+	for flag, size := range map[string]string{
+		"--memory":        c.Memory,
+		"--server-memory": c.ServerMemory,
+		"--client-memory": c.ClientMemory,
+		"--disk":          c.Disk,
+		"--server-disk":   c.ServerDisk,
+		"--client-disk":   c.ClientDisk,
+	} {
+		if size != "" && !sizePattern.MatchString(strings.TrimSpace(size)) {
+			return fmt.Errorf("invalid %s %q: expected a size such as 4GiB or 50GB", flag, size)
+		}
+	}
+
+	if c.Network != "" && strings.TrimSpace(strings.TrimPrefix(c.Network, "lima:")) == "" {
+		return fmt.Errorf("invalid --network %q: network name cannot be empty", c.Network)
+	}
+
+	return nil
+}
+
+func (c ShikariCluster) resourcesForMode(mode string) (int, string, string) {
+	cpus, memory, disk := c.CPUs, c.Memory, c.Disk
+
+	switch mode {
+	case "server":
+		if c.ServerCPUs > 0 {
+			cpus = c.ServerCPUs
+		}
+		if c.ServerMemory != "" {
+			memory = c.ServerMemory
+		}
+		if c.ServerDisk != "" {
+			disk = c.ServerDisk
+		}
+	case "client":
+		if c.ClientCPUs > 0 {
+			cpus = c.ClientCPUs
+		}
+		if c.ClientMemory != "" {
+			memory = c.ClientMemory
+		}
+		if c.ClientDisk != "" {
+			disk = c.ClientDisk
+		}
+	}
+
+	return cpus, memory, disk
 }
