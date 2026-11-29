@@ -39,10 +39,15 @@ menu:
         icon: github
 
 params:
-  description: An opinionated multi-VM local cluster provisioner powered by Lima.
+  description: An opinionated multi-VM local cluster provisioner powered by Lima — your professional guide to local distributed clusters.
   navbar:
     displayTitle: true
-    displayLogo: false
+    displayLogo: true
+    logo:
+      path: images/logo.svg
+      dark: images/logo-dark.svg
+      width: 30
+      height: 30
   footer:
     displayCopyright: false
     displayPoweredBy: true

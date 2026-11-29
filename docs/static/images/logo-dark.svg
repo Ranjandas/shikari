@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Nocturnal jungle badge -->
+  <circle cx="32" cy="32" r="29" fill="#173329" stroke="#EAB656" stroke-width="3"/>
+  <!-- Pith helmet dome -->
+  <path d="M16 37C16 24.5 23 17 32 17C41 17 48 24.5 48 37H16Z" fill="#E6B862" stroke="#0E1D17" stroke-width="2.6" stroke-linejoin="round"/>
+  <!-- Top crown button -->
+  <ellipse cx="32" cy="16.5" rx="4" ry="2.2" fill="#D4922A" stroke="#0E1D17" stroke-width="2.4"/>
+  <!-- Terracotta hatband -->
+  <path d="M16.2 33.5C21 35 26.5 35.6 32 35.6C37.5 35.6 43 35 47.8 33.5V37.5H16.2V33.5Z" fill="#D45B35" stroke="#0E1D17" stroke-width="2.4" stroke-linejoin="round"/>
+  <!-- Curved safari brim -->
+  <path d="M9 39.5C14.5 36.2 23 35.5 32 35.5C41 35.5 49.5 36.2 55 39.5C51 43.8 42.5 45.5 32 45.5C21.5 45.5 13 43.8 9 39.5Z" fill="#F2D18A" stroke="#0E1D17" stroke-width="2.6" stroke-linejoin="round"/>
+  <!-- Compass star emblem -->
+  <path d="M32 22L33.8 26.2L38 28L33.8 29.8L32 34L30.2 29.8L26 28L30.2 26.2L32 22Z" fill="#132920"/>
+</svg>
