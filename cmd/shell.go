@@ -10,34 +10,38 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// shellCmd represents the shell command
-var shellCmd = &cobra.Command{
-	Use:   "shell",
-	Short: "Get a shell inside the VM",
-	Long:  `Get a shell inside the VM`,
-	RunE: func(cmd *cobra.Command, args []string) error {
-		if !(len(args) > 0) {
-			return fmt.Errorf("no instance name passed")
-		}
+var shellCmd = newShellCmd()
 
-		vm, err := lima.GetInstance(args[0])
-		if err != nil {
-			return err
-		}
+func newShellCmd() *cobra.Command {
+	c := &cobra.Command{
+		Use:   "shell",
+		Short: "Get a shell inside the VM",
+		Long:  `Get a shell inside the VM`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 0 {
+				return fmt.Errorf("no instance name passed")
+			}
 
-		// return if no instance with the name was found
-		if vm.Name == "" || vm.Status != "Running" {
-			return fmt.Errorf("no running instance found with the name \"%s\"", args[0])
-		}
+			vm, err := lima.GetInstance(args[0])
+			if err != nil {
+				return err
+			}
 
-		return lima.ShellLimaVM(vm.Name)
-	},
+			// return if no instance with the name was found
+			if vm.Name == "" || vm.Status != "Running" {
+				return fmt.Errorf("no running instance found with the name \"%s\"", args[0])
+			}
+
+			return lima.ShellLimaVM(vm.Name)
+		},
+	}
+
+	usageString := "Usage:\n shikari shell <vm-name>\n\nFlags:\n -h, --help help for shell\n"
+	c.SetUsageTemplate(usageString)
+
+	return c
 }
 
 func init() {
 	rootCmd.AddCommand(shellCmd)
-
-	usageString := "Usage:\n shikari shell <vm-name>\n\nFlags:\n -h, --help help for shell\n"
-
-	shellCmd.SetUsageTemplate(usageString)
 }

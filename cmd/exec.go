@@ -15,11 +15,20 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// execCmd represents the exec command
-var execCmd = &cobra.Command{
-	Use:   "exec",
-	Short: "Execute commands inside the VMs",
-	Long: `Execute commands inside the VMs.
+var execCmd = newExecCmd()
+
+func newExecCmd() *cobra.Command {
+	var clusterName string
+	var quiet bool
+	var execAll bool
+	var execServers bool
+	var execClients bool
+	var execInstance string
+
+	c := &cobra.Command{
+		Use:   "exec",
+		Short: "Execute commands inside the VMs",
+		Long: `Execute commands inside the VMs.
 
 You can run commands against specific class of servers (clients, servers or all)
 or a single instance. A single argument is run by a shell inside the VM, so it
@@ -31,61 +40,64 @@ For example:
 $ shikari exec -n murphy -s sudo systemctl is-enabled consul
 $ shikari exec -n murphy -a 'cat /etc/hosts | grep srv'
 $ shikari exec -n murphy -i srv-01 -- sh -c 'echo $HOSTNAME'`,
-	RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 0 {
+				return fmt.Errorf("no commands provided as args to execute")
+			}
 
-		quiet, _ := cmd.Flags().GetBool("quiet")
-		execAll, _ := cmd.Flags().GetBool("all")
-		execServers, _ := cmd.Flags().GetBool("servers")
-		execClients, _ := cmd.Flags().GetBool("clients")
-		execInstance, _ := cmd.Flags().GetString("instance")
+			if !execAll && !execServers && !execClients && execInstance == "" {
+				return fmt.Errorf("no target given, pass one of -a, -s, -c or -i")
+			}
 
-		clusterName := cluster.Name
+			clusterInstances, err := lima.GetClusterInstances(clusterName)
+			if err != nil {
+				return err
+			}
 
-		if len(args) == 0 {
-			return fmt.Errorf("no commands provided as args to execute")
-		}
+			instances := lima.GetInstancesByStatus(clusterInstances, "running")
 
-		if !execAll && !execServers && !execClients && execInstance == "" {
-			return fmt.Errorf("no target given, pass one of -a, -s, -c or -i")
-		}
+			if len(instances) == 0 {
+				return fmt.Errorf("there are no running instances in the cluster %s", clusterName)
+			}
 
-		clusterInstances, err := lima.GetClusterInstances(clusterName)
-		if err != nil {
-			return err
-		}
+			targets, err := execTargets(instances, clusterName, execServers, execClients, execInstance)
+			if err != nil {
+				return err
+			}
 
-		instances := lima.GetInstancesByStatus(clusterInstances, "running")
+			// keep running against the remaining VMs when one fails, and exit
+			// with the worst exit status of the remote commands
+			var errs []error
+			worst := 0
+			for _, vm := range targets {
+				if err := lima.ExecLimaVM(vm.Name, args, quiet); err != nil {
+					errs = append(errs, err)
 
-		if len(instances) == 0 {
-			return fmt.Errorf("there are no running instances in the cluster %s", clusterName)
-		}
-
-		targets, err := execTargets(instances, clusterName, execServers, execClients, execInstance)
-		if err != nil {
-			return err
-		}
-
-		// keep running against the remaining VMs when one fails, and exit
-		// with the worst exit status of the remote commands
-		var errs []error
-		worst := 0
-		for _, vm := range targets {
-			if err := lima.ExecLimaVM(vm.Name, args, quiet); err != nil {
-				errs = append(errs, err)
-
-				var exitErr *exec.ExitError
-				if errors.As(err, &exitErr) && exitErr.ExitCode() > worst {
-					worst = exitErr.ExitCode()
+					var exitErr *exec.ExitError
+					if errors.As(err, &exitErr) && exitErr.ExitCode() > worst {
+						worst = exitErr.ExitCode()
+					}
 				}
 			}
-		}
 
-		if len(errs) == 0 {
-			return nil
-		}
+			if len(errs) == 0 {
+				return nil
+			}
 
-		return &exitCodeError{code: worst, err: errors.Join(errs...)}
-	},
+			return &exitCodeError{code: worst, err: errors.Join(errs...)}
+		},
+	}
+
+	c.Flags().BoolVarP(&quiet, "quiet", "q", false, "prints only the output of the commands without headers")
+	c.Flags().BoolVarP(&execClients, "clients", "c", false, "run commands against client instances in the cluster")
+	c.Flags().BoolVarP(&execServers, "servers", "s", false, "run commands against server instances in the cluster")
+	c.Flags().BoolVarP(&execAll, "all", "a", false, "run commands against all instances in the cluster")
+	c.Flags().StringVarP(&execInstance, "instance", "i", "", "name of the specific instance to run the command against")
+	addNameFlag(c, &clusterName, true)
+
+	c.MarkFlagsMutuallyExclusive("clients", "servers", "all", "instance")
+
+	return c
 }
 
 var instanceSelectorPattern = regexp.MustCompile(`^(srv|cli)-(\d+)$`)
@@ -120,14 +132,4 @@ func execTargets(instances []lima.LimaVM, clusterName string, servers bool, clie
 
 func init() {
 	rootCmd.AddCommand(execCmd)
-
-	execCmd.Flags().BoolP("quiet", "q", false, "prints only the output of the commands without headers")
-	execCmd.Flags().BoolP("clients", "c", false, "run commands against client instances in the cluster")
-	execCmd.Flags().BoolP("servers", "s", false, "run commands against server instances in the cluster")
-	execCmd.Flags().BoolP("all", "a", false, "run commands against all instances in the cluster")
-	execCmd.Flags().StringP("instance", "i", "", "name of the specific instance to run the command against")
-	addNameFlag(execCmd, true)
-
-	execCmd.MarkFlagsMutuallyExclusive("clients", "servers", "all", "instance")
-
 }

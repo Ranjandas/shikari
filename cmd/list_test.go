@@ -19,7 +19,7 @@ func TestListJSON(t *testing.T) {
 	)
 
 	var out bytes.Buffer
-	if err := listInstances(&out, "murphy", "json"); err != nil {
+	if err := listInstances(&out, "murphy", "json", false); err != nil {
 		t.Fatalf("listInstances = %v", err)
 	}
 
@@ -47,7 +47,7 @@ func TestListJSONEmpty(t *testing.T) {
 	limatest.Install(t)
 
 	var out bytes.Buffer
-	if err := listInstances(&out, "murphy", "json"); err != nil {
+	if err := listInstances(&out, "murphy", "json", false); err != nil {
 		t.Fatalf("listInstances = %v", err)
 	}
 
@@ -58,7 +58,7 @@ func TestListJSONEmpty(t *testing.T) {
 
 func TestListRejectsUnknownOutput(t *testing.T) {
 	var out bytes.Buffer
-	if err := listInstances(&out, "", "yaml"); err == nil || !strings.Contains(err.Error(), "yaml") {
+	if err := listInstances(&out, "", "yaml", false); err == nil || !strings.Contains(err.Error(), "yaml") {
 		t.Errorf("listInstances with -o yaml = %v, want an error naming it", err)
 	}
 }
@@ -69,7 +69,7 @@ func TestListImageFallbackWithoutArch(t *testing.T) {
 	)
 
 	var out bytes.Buffer
-	if err := listInstances(&out, "murphy", "json"); err != nil {
+	if err := listInstances(&out, "murphy", "json", false); err != nil {
 		t.Fatalf("listInstances = %v", err)
 	}
 

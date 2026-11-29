@@ -8,48 +8,58 @@ import (
 	"os"
 
 	lima "github.com/ranjandas/shikari/app/lima"
+	"github.com/ranjandas/shikari/app/shikari"
 	"github.com/spf13/cobra"
 )
 
-// scaleCmd represents the scale command
-var scaleCmd = &cobra.Command{
-	Use:     "scale",
-	Short:   "Scale the number of VMs in the cluster",
-	Long:    `Scale the number of VMs in the cluster`,
-	PreRunE: loadLicenses,
-	RunE: func(cmd *cobra.Command, args []string) error {
-		instances, err := lima.GetClusterInstances(cluster.Name)
-		if err != nil {
-			return err
-		}
+var scaleCmd = newScaleCmd()
 
-		if len(instances) == 0 {
-			return fmt.Errorf("cluster %s not found", cluster.Name)
-		}
+func newScaleCmd() *cobra.Command {
+	var opts shikari.ShikariCluster
 
-		cluster.ServersSet = cmd.Flags().Changed("servers")
-		cluster.ClientsSet = cmd.Flags().Changed("clients")
+	c := &cobra.Command{
+		Use:   "scale",
+		Short: "Scale the number of VMs in the cluster",
+		Long:  `Scale the number of VMs in the cluster`,
+		PreRunE: func(cmd *cobra.Command, args []string) error {
+			return loadLicensesInto(&opts.EnvVars)
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			instances, err := lima.GetClusterInstances(opts.Name)
+			if err != nil {
+				return err
+			}
 
-		warning := cluster.InheritFrom(instances[0], cmd.Flags().Changed("arch"), cmd.Flags().Changed("template"))
-		if warning != "" {
-			fmt.Fprintln(os.Stderr, "Warning:", warning)
-		}
+			if len(instances) == 0 {
+				return fmt.Errorf("cluster %s not found", opts.Name)
+			}
 
-		return cluster.CreateCluster(true)
-	},
+			opts.ServersSet = cmd.Flags().Changed("servers")
+			opts.ClientsSet = cmd.Flags().Changed("clients")
+
+			warning := opts.InheritFrom(instances[0], cmd.Flags().Changed("arch"), cmd.Flags().Changed("template"))
+			if warning != "" {
+				fmt.Fprintln(os.Stderr, "Warning:", warning)
+			}
+
+			return opts.CreateCluster(true)
+		},
+	}
+
+	c.Flags().Uint8VarP(&opts.NumServers, "servers", "s", 0, "number of servers")
+	c.Flags().Uint8VarP(&opts.NumClients, "clients", "c", 0, "number of clients")
+	addNameFlag(c, &opts.Name, true)
+	c.Flags().StringVarP(&opts.Template, "template", "t", "./hashibox.yaml", "name of lima template for the VMs (defaults to the template the cluster was created with)")
+	c.Flags().StringArrayVarP(&opts.EnvVars, "env", "e", []string{}, "environment variables for the VMs, in the form key=value (can be used multiple times)")
+	c.Flags().StringVarP(&opts.ImgPath, "image", "i", "", "path to the disk image (qcow2 or raw) to be used for the VMs, overriding the one in the template")
+	c.Flags().BoolVarP(&opts.Force, "force", "f", false, "force scaling down of the cluster VMs")
+	c.Flags().StringVarP(&opts.Arch, "arch", "a", defaultArch(), "the architecture of the VM (supported by Lima), defaults to the arch of the cluster. Eg: aarch64, x86_64")
+
+	c.MarkFlagsOneRequired("clients", "servers")
+
+	return c
 }
 
 func init() {
 	rootCmd.AddCommand(scaleCmd)
-
-	scaleCmd.Flags().Uint8VarP(&cluster.NumServers, "servers", "s", 0, "number of servers")
-	scaleCmd.Flags().Uint8VarP(&cluster.NumClients, "clients", "c", 0, "number of clients")
-	addNameFlag(scaleCmd, true)
-	scaleCmd.Flags().StringVarP(&cluster.Template, "template", "t", "./hashibox.yaml", "name of lima template for the VMs (defaults to the template the cluster was created with)")
-	scaleCmd.Flags().StringArrayVarP(&cluster.EnvVars, "env", "e", []string{}, "environment variables for the VMs, in the form key=value (can be used multiple times)")
-	scaleCmd.Flags().StringVarP(&cluster.ImgPath, "image", "i", "", "path to the disk image (qcow2 or raw) to be used for the VMs, overriding the one in the template")
-	scaleCmd.Flags().BoolVarP(&cluster.Force, "force", "f", false, "force scaling down of the cluster VMs")
-	scaleCmd.Flags().StringVarP(&cluster.Arch, "arch", "a", defaultArch(), "the architecture of the VM (supported by Lima), defaults to the arch of the cluster. Eg: aarch64, x86_64")
-
-	scaleCmd.MarkFlagsOneRequired("clients", "servers")
 }

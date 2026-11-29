@@ -58,14 +58,14 @@ func licenseEnvVarKey(path string) string {
 	return safeName + "_LICENSE"
 }
 
-func loadLicenses(cmd *cobra.Command, args []string) error {
+func loadLicensesInto(envVars *[]string) error {
 	licenses, err := findLicenses()
 	if err != nil {
 		return err
 	}
 
 	for _, license := range licenses {
-		if err = loadLicense(license); err != nil {
+		if err = loadLicenseInto(license, envVars); err != nil {
 			return err
 		}
 	}
@@ -73,10 +73,10 @@ func loadLicenses(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-func loadLicense(path string) error {
+func loadLicenseInto(path string, envVars *[]string) error {
 	envVarKey := licenseEnvVarKey(path)
 
-	if !slices.ContainsFunc(cluster.EnvVars, func(v string) bool {
+	if !slices.ContainsFunc(*envVars, func(v string) bool {
 		return strings.HasPrefix(v, envVarKey+"=")
 	}) {
 		if _, err := os.Stat(path); err != nil {
@@ -94,7 +94,7 @@ func loadLicense(path string) error {
 			return nil
 		}
 
-		cluster.EnvVars = append(cluster.EnvVars, envVarKey+"="+trimmed)
+		*envVars = append(*envVars, envVarKey+"="+trimmed)
 	}
 	return nil
 }

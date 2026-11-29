@@ -36,57 +36,49 @@ func TestLoadLicense(t *testing.T) {
 	}
 
 	t.Run("loads license when unset", func(t *testing.T) {
-		orig := cluster.EnvVars
-		t.Cleanup(func() { cluster.EnvVars = orig })
-		cluster.EnvVars = nil
+		var envVars []string
 
-		if err := loadLicense(consulPath); err != nil {
-			t.Fatalf("loadLicense = %v", err)
+		if err := loadLicenseInto(consulPath, &envVars); err != nil {
+			t.Fatalf("loadLicenseInto = %v", err)
 		}
 		want := []string{"CONSUL_LICENSE=secret-license-value"}
-		if !reflect.DeepEqual(cluster.EnvVars, want) {
-			t.Errorf("EnvVars = %v, want %v", cluster.EnvVars, want)
+		if !reflect.DeepEqual(envVars, want) {
+			t.Errorf("envVars = %v, want %v", envVars, want)
 		}
 	})
 
 	t.Run("skips when exact env var is already set", func(t *testing.T) {
-		orig := cluster.EnvVars
-		t.Cleanup(func() { cluster.EnvVars = orig })
-		cluster.EnvVars = []string{"CONSUL_LICENSE=manual-override"}
+		envVars := []string{"CONSUL_LICENSE=manual-override"}
 
-		if err := loadLicense(consulPath); err != nil {
-			t.Fatalf("loadLicense = %v", err)
+		if err := loadLicenseInto(consulPath, &envVars); err != nil {
+			t.Fatalf("loadLicenseInto = %v", err)
 		}
 		want := []string{"CONSUL_LICENSE=manual-override"}
-		if !reflect.DeepEqual(cluster.EnvVars, want) {
-			t.Errorf("EnvVars = %v, want %v", cluster.EnvVars, want)
+		if !reflect.DeepEqual(envVars, want) {
+			t.Errorf("envVars = %v, want %v", envVars, want)
 		}
 	})
 
 	t.Run("does not skip on prefix collision", func(t *testing.T) {
-		orig := cluster.EnvVars
-		t.Cleanup(func() { cluster.EnvVars = orig })
-		cluster.EnvVars = []string{"CONSUL_LICENSE_PATH=/tmp/lic"}
+		envVars := []string{"CONSUL_LICENSE_PATH=/tmp/lic"}
 
-		if err := loadLicense(consulPath); err != nil {
-			t.Fatalf("loadLicense = %v", err)
+		if err := loadLicenseInto(consulPath, &envVars); err != nil {
+			t.Fatalf("loadLicenseInto = %v", err)
 		}
 		want := []string{"CONSUL_LICENSE_PATH=/tmp/lic", "CONSUL_LICENSE=secret-license-value"}
-		if !reflect.DeepEqual(cluster.EnvVars, want) {
-			t.Errorf("EnvVars = %v, want %v", cluster.EnvVars, want)
+		if !reflect.DeepEqual(envVars, want) {
+			t.Errorf("envVars = %v, want %v", envVars, want)
 		}
 	})
 
 	t.Run("ignores empty license file", func(t *testing.T) {
-		orig := cluster.EnvVars
-		t.Cleanup(func() { cluster.EnvVars = orig })
-		cluster.EnvVars = nil
+		var envVars []string
 
-		if err := loadLicense(emptyPath); err != nil {
-			t.Fatalf("loadLicense(empty) = %v", err)
+		if err := loadLicenseInto(emptyPath, &envVars); err != nil {
+			t.Fatalf("loadLicenseInto(empty) = %v", err)
 		}
-		if len(cluster.EnvVars) != 0 {
-			t.Errorf("EnvVars = %v, want empty", cluster.EnvVars)
+		if len(envVars) != 0 {
+			t.Errorf("envVars = %v, want empty", envVars)
 		}
 	})
 }

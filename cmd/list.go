@@ -16,26 +16,32 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// listCmd represents the list command
-var listCmd = &cobra.Command{
-	Use:   "list",
-	Short: "List VMs belonging to clusters",
-	Long:  `List VMs belonging to clusters`,
-	RunE: func(cmd *cobra.Command, args []string) error {
-		return listInstances(os.Stdout, cluster.Name, listOutput)
-	},
+var listCmd = newListCmd()
+
+func newListCmd() *cobra.Command {
+	var clusterName string
+	var noHeader bool
+	var listOutput string
+
+	c := &cobra.Command{
+		Use:   "list",
+		Short: "List VMs belonging to clusters",
+		Long:  `List VMs belonging to clusters`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return listInstances(cmd.OutOrStdout(), clusterName, listOutput, noHeader)
+		},
+	}
+
+	addNameFlag(c, &clusterName, false)
+	c.Flags().BoolVarP(&noHeader, "no-header", "", false, "skip the header from list output")
+	c.Flags().StringVarP(&listOutput, "output", "o", "table", "output format: table or json")
+
+	return c
 }
 
 func init() {
 	rootCmd.AddCommand(listCmd)
-
-	addNameFlag(listCmd, false)
-	listCmd.Flags().BoolVarP(&noheader, "no-header", "", false, "skip the header from list output")
-	listCmd.Flags().StringVarP(&listOutput, "output", "o", "table", "output format: table or json")
 }
-
-var noheader bool
-var listOutput string
 
 // listedVM is a VM in the json output of list.
 type listedVM struct {
@@ -52,7 +58,7 @@ type listedVM struct {
 	Image       string `json:"image"`
 }
 
-func listInstances(out io.Writer, clusterName string, output string) error {
+func listInstances(out io.Writer, clusterName string, output string, noHeader bool) error {
 	if output != "table" && output != "json" {
 		return fmt.Errorf("unknown output format %q, use table or json", output)
 	}
@@ -76,7 +82,7 @@ func listInstances(out io.Writer, clusterName string, output string) error {
 
 	w := tabwriter.NewWriter(out, 4, 8, 4, byte(' '), 0)
 
-	if !noheader {
+	if !noHeader {
 		fmt.Fprintln(w, "CLUSTER\tVM NAME\tARCH\tIP\tSTATUS\tSCENARIO\tDISK(GB)\tMEMORY(GB)\tCPUS\tIMAGE")
 	}
 
