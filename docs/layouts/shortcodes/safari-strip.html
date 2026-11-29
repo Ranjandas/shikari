@@ -9,20 +9,20 @@
 
 <div class="safari-section-head">
   <span class="safari-kicker">Field Guide &middot; 3-Step Expedition</span>
-  <h2 class="safari-section-title">From Zero to Multi-Node Lab in Three Panels</h2>
+  <h2 class="safari-section-title">From Zero to Multi-Node Lab in Three Steps</h2>
 </div>
 
 <div class="safari-comic-strip">
   <div class="safari-panel">
-    <span class="safari-panel-badge">PANEL 01</span>
+    <span class="safari-panel-badge">STEP 01</span>
     <h3>Pick a Scenario or Write YAML</h3>
     <p>Pull from <code>shikari-scenarios</code> or your own private enterprise Git repo, or declare everything in <code>shikari.yaml</code>.</p>
-    <pre class="safari-panel-code"><code>shikari scenario pull nomad-consul
+    <pre class="safari-panel-code"><code>shikari scenario pull nomad-consul-quickstart
 shikari up -f shikari.yaml</code></pre>
   </div>
 
   <div class="safari-panel">
-    <span class="safari-panel-badge">PANEL 02</span>
+    <span class="safari-panel-badge">STEP 02</span>
     <h3>Wait, Verify &amp; Wire Your Shell</h3>
     <p>Block until cloud-init and services are healthy, then point your local CLI tools right at the cluster.</p>
     <pre class="safari-panel-code"><code>shikari wait -n murphy --products consul
@@ -30,10 +30,10 @@ eval $(shikari env -n murphy --tls nomad)</code></pre>
   </div>
 
   <div class="safari-panel">
-    <span class="safari-panel-badge">PANEL 03</span>
+    <span class="safari-panel-badge">STEP 03</span>
     <h3>Operate, Snapshot &amp; Reset</h3>
     <p>Run parallel commands, copy configs, scale groups with drain hooks, or rewind every VM to a clean snapshot.</p>
     <pre class="safari-panel-code"><code>shikari exec -n murphy -a -p 'uptime'
-shikari snapshot restore -n murphy clean</code></pre>
+shikari snapshot apply -n murphy --tag clean</code></pre>
   </div>
 </div>

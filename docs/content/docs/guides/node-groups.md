@@ -3,7 +3,7 @@ title: Named Node Groups
 weight: 4
 ---
 
-In addition to the built-in `server` (`-srv-`) and `client` (`-cli-`) roles, Shikari supports arbitrary **named node groups** (eg: `vault`, `ingress`, `db`, `workers`). Each custom group gets its own VM naming prefix (`<cluster>-<group>-01`), `SHIKARI_VM_GROUP` environment variable, and optional per-group template, image, architecture, resource sizing, and environment variables.
+In addition to the built-in `server` (`-srv-`) and `client` (`-cli-`) roles, Shikari supports arbitrary **named node groups** (e.g., `vault`, `ingress`, `db`, `workers`). Each custom group gets its own VM naming prefix (`<cluster>-<group>-01`), `SHIKARI_VM_GROUP` environment variable, and optional per-group template, image, architecture, resource sizing, and environment variables.
 
 ## Naming & Backwards Compatibility
 
@@ -23,7 +23,7 @@ shikari create \
   -s 3 -c 2 \
   -g vault=1 \
   -g ingress=2 \
-  -t hashibox
+  -t ./hashibox.yaml
 
 # Scale the vault group up to 3 nodes
 shikari scale -n murphy -g vault=3

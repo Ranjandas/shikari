@@ -13,7 +13,7 @@ arch: aarch64                    # optional; defaults to host architecture
 scenario: nomad-consul-quickstart # optional; mutually exclusive with template
 # template: ./hashibox.yaml      # optional; relative paths resolve against shikari.yaml's directory
 image: ./images/hashibox.qcow2   # optional; overrides template image
-network: lima:shared             # optional (eg: vzNAT, lima:shared, lima:user-v2)
+network: lima:shared             # optional (e.g., vzNAT, lima:shared, lima:user-v2)
 ordered: true                    # boot servers before clients and inject SHIKARI_SERVER_IPS
 rollback: true                   # clean up partial VMs if create fails partway
 pre_destroy: "consul leave"      # optional hook run before deleting VMs on scale-down
@@ -39,8 +39,10 @@ groups:
   vault:
     count: 1
     template: ./vault.yaml
+    # arch: aarch64              # optional; overrides cluster-wide arch
     cpus: 2
     memory: 2GiB
+    disk: 40GiB
     env:
       VAULT_MODE: ha
 

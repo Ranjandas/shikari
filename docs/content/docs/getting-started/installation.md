@@ -8,7 +8,7 @@ weight: 1
 - **Lima `v0.17.0` or later**: Used for running VMs (Lima `v2.1+` is fully supported). Shikari passes `--arch` and `--set` to `limactl start`.
 - **Networking**:
   - **macOS**: [socket_vmnet](https://github.com/lima-vm/socket_vmnet) configured per [Lima requirements](https://lima-vm.io/docs/config/network/#socket_vmnet), or Apple Virtualization NAT (`--network vzNAT`).
-  - **Linux**: Configure a Lima network reachable from the host (eg: `--network lima:user-v2`).
+  - **Linux**: Configure a Lima network reachable from the host (e.g., `--network lima:user-v2`).
 - **Git** *(optional)*: Required when using `shikari scenario list` / `pull` to fetch scenarios from public or private Git repositories.
 - **Packer & QEMU** *(optional)*: Required only if baking custom golden images from [shikari-scenarios/packer](https://github.com/Ranjandas/shikari-scenarios/).
 
@@ -40,7 +40,7 @@ shikari doctor -o json
 
 ## Shell Completion
 
-`shikari completion <shell>` generates completion scripts for `bash`, `zsh`, `fish`, and `powershell`. Dynamic runtime completions are built in for cluster names (`-n`), cluster instances (`exec -i`, `env -s`), running VMs (`shell`), comma-separated `env` products, and `-o`/`--shell` formats.
+`shikari completion <shell>` generates completion scripts for `bash`, `zsh`, `fish`, and `powershell`. Dynamic runtime completions are built in for cluster names (`-n`), cluster instances (`exec -i`, `copy -i`, `env -s`), running VMs (`shell`), comma-separated `env` products, and `-o`/`--shell` formats.
 
 ### Zsh
 

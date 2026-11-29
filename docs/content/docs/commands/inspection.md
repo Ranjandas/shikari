@@ -46,7 +46,7 @@ shikari doctor -o json
 
 ## `shikari env`
 
-Prints client environment variables to connect host CLI binaries to the cluster. Supported products: `consul`, `nomad`, `vault`, `boundary`, and `k3s` (comma-separated, eg: `consul,nomad`).
+Prints client environment variables to connect host CLI binaries to the cluster. Supported products: `consul`, `nomad`, `vault`, `boundary`, and `k3s` (comma-separated, e.g., `consul,nomad`).
 
 ```bash
 eval $(shikari env -n murphy --tls --acl consul,nomad)
@@ -62,7 +62,7 @@ eval $(shikari env -n murphy --unset consul,nomad,k3s)
 | `-a`, `--acl` | Export bootstrap token variable (`consul`, `nomad`) |
 | `-i`, `--insecure` | Skip TLS verification |
 | `-u`, `--unset` | Emit unset statements instead of exports (including `KUBECONFIG` for `k3s`) |
-| `-s`, `--server` | Target a specific server (eg: `srv-02`) instead of the first running server |
+| `-s`, `--server` | Target a specific server (e.g., `srv-02`) instead of the first running server |
 | `--shell` | Output syntax: `posix` (default), `fish`, `powershell`, or `json` |
 
 For `k3s`, the kubeconfig is copied from `srv-01` with `0600` permissions and `KUBECONFIG` is pointed at it.

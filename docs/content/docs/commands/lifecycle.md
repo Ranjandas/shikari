@@ -22,16 +22,16 @@ shikari create \
 | `-n`, `--name` | *(required)* Alphanumeric cluster name |
 | `-s`, `--servers` | *(required)* Number of server VMs (`-srv-`) |
 | `-c`, `--clients` | Number of client VMs (`-cli-`, default `0`) |
-| `-g`, `--group` | Additional named node group in `name=count` form (repeatable, eg: `-g vault=1`) |
+| `-g`, `--group` | Additional named node group in `name=count` form (repeatable, e.g., `-g vault=1`) |
 | `-t`, `--template` | Lima template file path or `template://` name (default `./hashibox.yaml`) |
 | `--scenario` | Scenario name (`<name>[@<ref>]`), auto-pulled if not cached locally; mutually exclusive with `-t` |
 | `-a`, `--arch` | VM architecture (`aarch64`, `x86_64`; defaults to host architecture) |
 | `-i`, `--image` | Disk image path (`qcow2` or `raw`) overriding the template |
 | `-e`, `--env` | Environment variable `KEY=VALUE` (repeatable; preserves commas and special characters) |
 | `--cpus`, `--server-cpus`, `--client-cpus` | CPU count override (role-specific overrides cluster-wide) |
-| `--memory`, `--server-memory`, `--client-memory` | Memory override, eg: `4GiB` |
-| `--disk`, `--server-disk`, `--client-disk` | Disk size override, eg: `50GiB` |
-| `--network` | Network backend override (eg: `vzNAT`, `lima:shared`, `lima:user-v2`) |
+| `--memory`, `--server-memory`, `--client-memory` | Memory override, e.g., `4GiB` |
+| `--disk`, `--server-disk`, `--client-disk` | Disk size override, e.g., `50GiB` |
+| `--network` | Network backend override (e.g., `vzNAT`, `lima:shared`, `lima:user-v2`) |
 | `--ordered` | Spawn servers before clients/groups and inject `SHIKARI_SERVER_IPS` |
 | `--rollback` | Automatically delete newly created VMs if creation fails partway |
 
@@ -43,6 +43,11 @@ Manage clusters declaratively from a `shikari.yaml` manifest (see [Declarative C
 shikari up [-f shikari.yaml] [--force]
 shikari down [-f shikari.yaml] [--force]
 ```
+
+| Flag | Description |
+|---|---|
+| `-f`, `--file` | Path to the cluster manifest file (default `shikari.yaml`) |
+| `--force` | On `up`, allow scaling down when manifest counts decreased; on `down`, force-delete immediately without stopping first *(note: `-f` is `--file`, not `--force`)* |
 
 ## `shikari scale`
 
@@ -60,7 +65,7 @@ shikari scale -n murphy -s 1 -f --pre-destroy 'consul leave'
 | `-s`, `--servers`, `-c`, `--clients`, `-g`, `--group` | Target VM counts (at least one required) |
 | `-f`, `--force` | Required to confirm scaling down (removes highest-numbered VMs) |
 | `--pre-destroy` | Remote command executed inside each VM being removed before deletion (skips deletion if hook fails) |
-| `-t`, `-a`, `-i`, `-e`, `--cpus`, `--memory`, `--disk`, `--network` | Override inherited settings for newly created VMs |
+| `-t`, `-a`, `-i`, `-e`, `--cpus`, `--server-cpus`, `--client-cpus`, `--memory`, `--server-memory`, `--client-memory`, `--disk`, `--server-disk`, `--client-disk`, `--network` | Override inherited settings for newly created VMs |
 
 ## `shikari start` / `shikari stop` / `shikari restart`
 

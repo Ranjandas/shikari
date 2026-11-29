@@ -37,7 +37,7 @@ License files (`*.hclic`) found in `~/.shikari/` are automatically loaded as env
 
 - File `~/.shikari/consul.hclic` populates `CONSUL_LICENSE`.
 - File `~/.shikari/nomad.hclic` populates `NOMAD_LICENSE`.
-- Non-alphanumeric characters in filenames are normalized to `_` (eg: `nomad-ent.hclic` → `NOMAD_ENT_LICENSE`).
+- Non-alphanumeric characters in filenames are normalized to `_` (e.g., `nomad-ent.hclic` → `NOMAD_ENT_LICENSE`).
 - If a license variable is provided manually via `--env CONSUL_LICENSE=...`, auto-loading is skipped for that exact key.
 - Empty or whitespace-only `.hclic` files emit a warning and are skipped.
 
