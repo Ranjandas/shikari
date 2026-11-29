@@ -38,6 +38,7 @@ func newShellCmd() *cobra.Command {
 
 	usageString := "Usage:\n shikari shell <vm-name>\n\nFlags:\n -h, --help help for shell\n"
 	c.SetUsageTemplate(usageString)
+	c.ValidArgsFunction = completeRunningVMs
 
 	return c
 }

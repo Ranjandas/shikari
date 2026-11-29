@@ -96,6 +96,7 @@ $ shikari exec -n murphy -i srv-01 -- sh -c 'echo $HOSTNAME'`,
 	addNameFlag(c, &clusterName, true)
 
 	c.MarkFlagsMutuallyExclusive("clients", "servers", "all", "instance")
+	_ = c.RegisterFlagCompletionFunc("instance", completeClusterInstances(false))
 
 	return c
 }
