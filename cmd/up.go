@@ -79,7 +79,16 @@ $ shikari up -f path/to/shikari.yaml`,
 
 			existingServers := uint8(len(lima.GetServerInstances(existing)))
 			existingClients := uint8(len(lima.GetClientInstances(existing)))
-			if existingServers == cluster.NumServers && existingClients == cluster.NumClients {
+			countsMatch := existingServers == cluster.NumServers && existingClients == cluster.NumClients
+			if countsMatch {
+				for _, g := range cluster.Groups {
+					if uint8(len(lima.GetGroupInstances(existing, g.Name))) != g.Count {
+						countsMatch = false
+						break
+					}
+				}
+			}
+			if countsMatch {
 				if len(stopped) == 0 {
 					fmt.Fprintf(cmd.OutOrStdout(), "Cluster %s is already up to date.\n", cluster.Name)
 				}

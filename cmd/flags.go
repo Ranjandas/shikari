@@ -1,6 +1,10 @@
 package cmd
 
 import (
+	"fmt"
+	"strconv"
+	"strings"
+
 	"github.com/ranjandas/shikari/app/shikari"
 	"github.com/spf13/cobra"
 )
@@ -37,4 +41,28 @@ func addResourceFlags(cmd *cobra.Command, opts *shikari.ShikariCluster) {
 	cmd.Flags().StringVar(&opts.ServerDisk, "server-disk", "", "disk size for server VMs (overrides --disk)")
 	cmd.Flags().StringVar(&opts.ClientDisk, "client-disk", "", "disk size for client VMs (overrides --disk)")
 	cmd.Flags().StringVar(&opts.Network, "network", "", "network backend override (eg: vzNAT, lima:shared, lima:user-v2)")
+}
+
+// parseGroupSpecs parses repeated --group flags in the form "name=count",
+// eg: "vault=1", "ingress=2".
+func parseGroupSpecs(raw []string) ([]shikari.NodeGroup, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+
+	groups := make([]shikari.NodeGroup, 0, len(raw))
+	for _, spec := range raw {
+		name, countStr, ok := strings.Cut(spec, "=")
+		name = strings.TrimSpace(name)
+		countStr = strings.TrimSpace(countStr)
+		if !ok || name == "" || countStr == "" {
+			return nil, fmt.Errorf("invalid --group value %q, expected name=count (eg: vault=1)", spec)
+		}
+		n, err := strconv.Atoi(countStr)
+		if err != nil || n < 0 || n > 255 {
+			return nil, fmt.Errorf("invalid count in --group %q: must be between 0 and 255", spec)
+		}
+		groups = append(groups, shikari.NodeGroup{Name: name, Count: uint8(n)})
+	}
+	return groups, nil
 }

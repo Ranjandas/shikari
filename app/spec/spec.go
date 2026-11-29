@@ -22,23 +22,36 @@ type RoleSpec struct {
 	Disk   string `yaml:"disk"`
 }
 
+// GroupSpec defines a named node group in shikari.yaml beyond servers/clients.
+type GroupSpec struct {
+	Count    int               `yaml:"count"`
+	Template string            `yaml:"template"`
+	Image    string            `yaml:"image"`
+	Arch     string            `yaml:"arch"`
+	CPUs     int               `yaml:"cpus"`
+	Memory   string            `yaml:"memory"`
+	Disk     string            `yaml:"disk"`
+	Env      map[string]string `yaml:"env"`
+}
+
 // ClusterSpec is the declarative schema for shikari.yaml.
 type ClusterSpec struct {
-	Name       string            `yaml:"name"`
-	Arch       string            `yaml:"arch"`
-	Scenario   string            `yaml:"scenario"`
-	Template   string            `yaml:"template"`
-	Image      string            `yaml:"image"`
-	Network    string            `yaml:"network"`
-	Ordered    bool              `yaml:"ordered"`
-	Rollback   bool              `yaml:"rollback"`
-	PreDestroy string            `yaml:"pre_destroy"`
-	CPUs       int               `yaml:"cpus"`
-	Memory     string            `yaml:"memory"`
-	Disk       string            `yaml:"disk"`
-	Servers    RoleSpec          `yaml:"servers"`
-	Clients    RoleSpec          `yaml:"clients"`
-	Env        map[string]string `yaml:"env"`
+	Name       string               `yaml:"name"`
+	Arch       string               `yaml:"arch"`
+	Scenario   string               `yaml:"scenario"`
+	Template   string               `yaml:"template"`
+	Image      string               `yaml:"image"`
+	Network    string               `yaml:"network"`
+	Ordered    bool                 `yaml:"ordered"`
+	Rollback   bool                 `yaml:"rollback"`
+	PreDestroy string               `yaml:"pre_destroy"`
+	CPUs       int                  `yaml:"cpus"`
+	Memory     string               `yaml:"memory"`
+	Disk       string               `yaml:"disk"`
+	Servers    RoleSpec             `yaml:"servers"`
+	Clients    RoleSpec             `yaml:"clients"`
+	Groups     map[string]GroupSpec `yaml:"groups"`
+	Env        map[string]string    `yaml:"env"`
 }
 
 // Load reads, strictly decodes, and validates a shikari.yaml cluster manifest.
@@ -68,17 +81,30 @@ func Load(path string) (ClusterSpec, error) {
 	}
 
 	baseDir := filepath.Dir(absPath)
-	if s.Template != "" && !strings.Contains(s.Template, "://") {
-		lower := strings.ToLower(s.Template)
-		if (strings.HasSuffix(lower, ".yaml") || strings.HasSuffix(lower, ".yml")) && !filepath.IsAbs(s.Template) {
-			s.Template = filepath.Join(baseDir, s.Template)
-		}
-	}
+	s.Template = resolveRelativeTemplate(baseDir, s.Template)
 	if s.Image != "" && !filepath.IsAbs(s.Image) {
 		s.Image = filepath.Join(baseDir, s.Image)
 	}
+	for name, g := range s.Groups {
+		g.Template = resolveRelativeTemplate(baseDir, g.Template)
+		if g.Image != "" && !filepath.IsAbs(g.Image) {
+			g.Image = filepath.Join(baseDir, g.Image)
+		}
+		s.Groups[name] = g
+	}
 
 	return s, nil
+}
+
+func resolveRelativeTemplate(baseDir, tmpl string) string {
+	if tmpl == "" || strings.Contains(tmpl, "://") || filepath.IsAbs(tmpl) {
+		return tmpl
+	}
+	lower := strings.ToLower(tmpl)
+	if strings.HasSuffix(lower, ".yaml") || strings.HasSuffix(lower, ".yml") {
+		return filepath.Join(baseDir, tmpl)
+	}
+	return tmpl
 }
 
 func (s ClusterSpec) validate() error {
@@ -94,8 +120,15 @@ func (s ClusterSpec) validate() error {
 	if s.Clients.Count < 0 || s.Clients.Count > 255 {
 		return fmt.Errorf("clients.count must be between 0 and 255, got %d", s.Clients.Count)
 	}
-	if s.Servers.Count == 0 && s.Clients.Count == 0 {
-		return fmt.Errorf("at least one server or client is required")
+	totalGroupNodes := 0
+	for name, g := range s.Groups {
+		if g.Count < 0 || g.Count > 255 {
+			return fmt.Errorf("groups.%s.count must be between 0 and 255, got %d", name, g.Count)
+		}
+		totalGroupNodes += g.Count
+	}
+	if s.Servers.Count == 0 && s.Clients.Count == 0 && totalGroupNodes == 0 {
+		return fmt.Errorf("at least one server, client, or group node is required")
 	}
 	return nil
 }
@@ -111,15 +144,28 @@ func (s ClusterSpec) ToCluster(defaultArch string) shikari.ShikariCluster {
 		tmpl = "./hashibox.yaml"
 	}
 
-	keys := make([]string, 0, len(s.Env))
-	for k := range s.Env {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
+	envVars := mapToEnvSlice(s.Env)
 
-	envVars := make([]string, 0, len(keys))
-	for _, k := range keys {
-		envVars = append(envVars, k+"="+s.Env[k])
+	groupNames := make([]string, 0, len(s.Groups))
+	for name := range s.Groups {
+		groupNames = append(groupNames, name)
+	}
+	sort.Strings(groupNames)
+
+	groups := make([]shikari.NodeGroup, 0, len(groupNames))
+	for _, name := range groupNames {
+		g := s.Groups[name]
+		groups = append(groups, shikari.NodeGroup{
+			Name:     name,
+			Count:    uint8(g.Count),
+			Template: g.Template,
+			Image:    g.Image,
+			Arch:     g.Arch,
+			CPUs:     g.CPUs,
+			Memory:   g.Memory,
+			Disk:     g.Disk,
+			EnvVars:  mapToEnvSlice(g.Env),
+		})
 	}
 
 	return shikari.ShikariCluster{
@@ -145,5 +191,23 @@ func (s ClusterSpec) ToCluster(defaultArch string) shikari.ShikariCluster {
 		Ordered:      s.Ordered,
 		Rollback:     s.Rollback,
 		PreDestroy:   s.PreDestroy,
+		Groups:       groups,
 	}
+}
+
+func mapToEnvSlice(m map[string]string) []string {
+	if len(m) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	out := make([]string, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, k+"="+m[k])
+	}
+	return out
 }

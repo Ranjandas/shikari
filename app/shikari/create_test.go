@@ -85,6 +85,7 @@ func TestCreateClusterSpawnsEachVM(t *testing.T) {
 		"SHIKARI_CLIENT_COUNT":  "1",
 		"SHIKARI_LAUNCH_MODE":   "create",
 		"SHIKARI_VM_MODE":       "client",
+		"SHIKARI_VM_GROUP":      "client",
 		"CONSUL_LICENSE":        "a 'quoted' license",
 	}
 	if !reflect.DeepEqual(env, want) {
@@ -498,4 +499,75 @@ func TestClusterMetadataRecordedAndInheritedOnScale(t *testing.T) {
 	if !reflect.DeepEqual(scaleReq.EnvVars, wantEnv) {
 		t.Errorf("inherited EnvVars = %v, want %v", scaleReq.EnvVars, wantEnv)
 	}
+}
+
+func TestCreateAndScaleNamedNodeGroups(t *testing.T) {
+	t.Run("create custom groups with per-group overrides", func(t *testing.T) {
+		fake := limatest.Install(t)
+		c := ShikariCluster{
+			Name:       "murphy",
+			Arch:       "aarch64",
+			NumServers: 1,
+			Template:   "hashibox",
+			Groups: []NodeGroup{
+				{
+					Name:     "vault",
+					Count:    2,
+					Template: "vaultbox",
+					CPUs:     4,
+					Memory:   "4GiB",
+					EnvVars:  []string{"VAULT_MODE=ha"},
+				},
+			},
+		}
+		if err := c.CreateCluster(false); err != nil {
+			t.Fatalf("CreateCluster = %v", err)
+		}
+
+		calls := fake.Calls()
+		wantVMs := []string{"murphy-srv-01", "murphy-vault-01", "murphy-vault-02"}
+		if got := startedVMs(calls); !reflect.DeepEqual(got, wantVMs) {
+			t.Fatalf("started = %v, want %v", got, wantVMs)
+		}
+
+		vaultEnv := injectedEnv(t, calls, "murphy-vault-01")
+		if vaultEnv["SHIKARI_VM_GROUP"] != "vault" || vaultEnv["SHIKARI_TEMPLATE"] != "template://vaultbox" || vaultEnv["VAULT_MODE"] != "ha" {
+			t.Errorf("vault env = %v", vaultEnv)
+		}
+	})
+
+	t.Run("scale custom group down with force", func(t *testing.T) {
+		fake := limatest.Install(t,
+			instance("murphy-srv-01", "Running"),
+			instance("murphy-vault-01", "Running"),
+			instance("murphy-vault-02", "Running"),
+		)
+		c := ShikariCluster{
+			Name:     "murphy",
+			Arch:     "aarch64",
+			Template: "hashibox",
+			Force:    true,
+			Groups:   []NodeGroup{{Name: "vault", Count: 1}},
+		}
+		if err := c.CreateCluster(true); err != nil {
+			t.Fatalf("CreateCluster(scale) = %v", err)
+		}
+
+		want := [][]string{{"delete", "-f", "murphy-vault-02"}}
+		if got := fake.Calls(); !reflect.DeepEqual(got, want) {
+			t.Errorf("calls = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("rejects reserved group names", func(t *testing.T) {
+		limatest.Install(t)
+		c := ShikariCluster{
+			Name:     "murphy",
+			Template: "hashibox",
+			Groups:   []NodeGroup{{Name: "srv", Count: 1}},
+		}
+		if err := c.CreateCluster(false); err == nil || !strings.Contains(err.Error(), "reserved") {
+			t.Errorf("reserved group = %v, want reserved error", err)
+		}
+	})
 }

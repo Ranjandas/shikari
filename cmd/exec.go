@@ -26,6 +26,7 @@ func newExecCmd() *cobra.Command {
 	var execAll bool
 	var execServers bool
 	var execClients bool
+	var execGroup string
 	var execInstance string
 
 	c := &cobra.Command{
@@ -48,8 +49,8 @@ $ shikari exec -n murphy -i srv-01 -- sh -c 'echo $HOSTNAME'`,
 				return fmt.Errorf("no commands provided as args to execute")
 			}
 
-			if !execAll && !execServers && !execClients && execInstance == "" {
-				return fmt.Errorf("no target given, pass one of -a, -s, -c or -i")
+			if !execAll && !execServers && !execClients && execGroup == "" && execInstance == "" {
+				return fmt.Errorf("no target given, pass one of -a, -s, -c, -g or -i")
 			}
 
 			clusterInstances, err := lima.GetClusterInstances(clusterName)
@@ -63,9 +64,17 @@ $ shikari exec -n murphy -i srv-01 -- sh -c 'echo $HOSTNAME'`,
 				return fmt.Errorf("there are no running instances in the cluster %s", clusterName)
 			}
 
-			targets, err := execTargets(instances, clusterName, execServers, execClients, execInstance)
-			if err != nil {
-				return err
+			var targets []lima.LimaVM
+			if execGroup != "" {
+				targets = lima.GetGroupInstances(instances, execGroup)
+				if len(targets) == 0 {
+					return fmt.Errorf("no running instances in group %q of cluster %s", execGroup, clusterName)
+				}
+			} else {
+				targets, err = execTargets(instances, clusterName, execServers, execClients, execInstance)
+				if err != nil {
+					return err
+				}
 			}
 
 			if parallel {
@@ -100,10 +109,11 @@ $ shikari exec -n murphy -i srv-01 -- sh -c 'echo $HOSTNAME'`,
 	c.Flags().BoolVarP(&execClients, "clients", "c", false, "run commands against client instances in the cluster")
 	c.Flags().BoolVarP(&execServers, "servers", "s", false, "run commands against server instances in the cluster")
 	c.Flags().BoolVarP(&execAll, "all", "a", false, "run commands against all instances in the cluster")
+	c.Flags().StringVarP(&execGroup, "group", "g", "", "run commands against instances in the named node group")
 	c.Flags().StringVarP(&execInstance, "instance", "i", "", "name of the specific instance to run the command against")
 	addNameFlag(c, &clusterName, true)
 
-	c.MarkFlagsMutuallyExclusive("clients", "servers", "all", "instance")
+	c.MarkFlagsMutuallyExclusive("clients", "servers", "all", "group", "instance")
 	_ = c.RegisterFlagCompletionFunc("instance", completeClusterInstances(false))
 
 	return c
@@ -158,7 +168,7 @@ func runExecParallel(cmd *cobra.Command, targets []lima.LimaVM, args []string, q
 	return &exitCodeError{code: worst, err: errors.Join(errs...)}
 }
 
-var instanceSelectorPattern = regexp.MustCompile(`^(srv|cli)-(\d+)$`)
+var instanceSelectorPattern = regexp.MustCompile(`^([a-zA-Z0-9]+)-(\d+)$`)
 
 // execTargets returns the instances selected by the -s, -c or -i flags, or all
 // instances when none of them is given (-a).
@@ -169,7 +179,7 @@ func execTargets(instances []lima.LimaVM, clusterName string, servers bool, clie
 	case clients:
 		return lima.GetClientInstances(instances), nil
 	case instance != "":
-		// accept srv-01, srv-1 or murphy-srv-01, but never a partial match
+		// accept srv-01, srv-1, vault-01 or murphy-srv-01, but never a partial match
 		match := instanceSelectorPattern.FindStringSubmatch(strings.TrimPrefix(instance, clusterName+"-"))
 		if match == nil {
 			return nil, fmt.Errorf("invalid instance name %q, expected eg: srv-01 or cli-02", instance)
@@ -177,7 +187,7 @@ func execTargets(instances []lima.LimaVM, clusterName string, servers bool, clie
 
 		index, _ := strconv.Atoi(match[2])
 		for _, vm := range instances {
-			if vm.Index() == index && ((match[1] == "srv" && vm.IsServer()) || (match[1] == "cli" && vm.IsClient())) {
+			if vm.Index() == index && (vm.GroupToken() == match[1] || vm.Group() == match[1]) {
 				return []lima.LimaVM{vm}, nil
 			}
 		}
