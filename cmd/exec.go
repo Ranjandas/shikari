@@ -4,6 +4,8 @@ Copyright © 2024 Ranjandas Athiyanathum Poyil thejranjan@gmail.com
 package cmd
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -20,6 +22,7 @@ var execCmd = newExecCmd()
 func newExecCmd() *cobra.Command {
 	var clusterName string
 	var quiet bool
+	var parallel bool
 	var execAll bool
 	var execServers bool
 	var execClients bool
@@ -38,7 +41,7 @@ quoting. The exit status is the worst exit status of the remote commands.
 For example:
 
 $ shikari exec -n murphy -s sudo systemctl is-enabled consul
-$ shikari exec -n murphy -a 'cat /etc/hosts | grep srv'
+$ shikari exec -n murphy -a --parallel 'cat /etc/hosts | grep srv'
 $ shikari exec -n murphy -i srv-01 -- sh -c 'echo $HOSTNAME'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
@@ -65,12 +68,16 @@ $ shikari exec -n murphy -i srv-01 -- sh -c 'echo $HOSTNAME'`,
 				return err
 			}
 
+			if parallel {
+				return runExecParallel(cmd, targets, args, quiet)
+			}
+
 			// keep running against the remaining VMs when one fails, and exit
 			// with the worst exit status of the remote commands
 			var errs []error
 			worst := 0
 			for _, vm := range targets {
-				if err := lima.ExecLimaVM(vm.Name, args, quiet); err != nil {
+				if err := lima.ExecLimaVMContext(cmd.Context(), vm.Name, args, quiet); err != nil {
 					errs = append(errs, err)
 
 					var exitErr *exec.ExitError
@@ -89,6 +96,7 @@ $ shikari exec -n murphy -i srv-01 -- sh -c 'echo $HOSTNAME'`,
 	}
 
 	c.Flags().BoolVarP(&quiet, "quiet", "q", false, "prints only the output of the commands without headers")
+	c.Flags().BoolVarP(&parallel, "parallel", "p", false, "run commands across target VMs in parallel")
 	c.Flags().BoolVarP(&execClients, "clients", "c", false, "run commands against client instances in the cluster")
 	c.Flags().BoolVarP(&execServers, "servers", "s", false, "run commands against server instances in the cluster")
 	c.Flags().BoolVarP(&execAll, "all", "a", false, "run commands against all instances in the cluster")
@@ -99,6 +107,55 @@ $ shikari exec -n murphy -i srv-01 -- sh -c 'echo $HOSTNAME'`,
 	_ = c.RegisterFlagCompletionFunc("instance", completeClusterInstances(false))
 
 	return c
+}
+
+func runExecParallel(cmd *cobra.Command, targets []lima.LimaVM, args []string, quiet bool) error {
+	type result struct {
+		stdout bytes.Buffer
+		stderr bytes.Buffer
+		err    error
+	}
+
+	results := make([]result, len(targets))
+	indexByName := make(map[string]int, len(targets))
+	names := make([]string, len(targets))
+	for i, vm := range targets {
+		names[i] = vm.Name
+		indexByName[vm.Name] = i
+	}
+
+	_ = lima.RunAllContext(cmd.Context(), names, lima.Parallelism(), 0, func(ctx context.Context, vmName string) error {
+		idx := indexByName[vmName]
+		results[idx].err = lima.ExecLimaVMTo(ctx, vmName, args, &results[idx].stdout, &results[idx].stderr)
+		return nil
+	})
+
+	var errs []error
+	worst := 0
+	for i, vm := range targets {
+		if !quiet {
+			fmt.Fprintf(cmd.OutOrStdout(), "\nRunning command against: %s\n\n", vm.Name)
+		}
+		if results[i].stdout.Len() > 0 {
+			_, _ = cmd.OutOrStdout().Write(results[i].stdout.Bytes())
+		}
+		if results[i].stderr.Len() > 0 {
+			_, _ = cmd.ErrOrStderr().Write(results[i].stderr.Bytes())
+		}
+		if results[i].err != nil {
+			errs = append(errs, results[i].err)
+			var exitErr *exec.ExitError
+			if errors.As(results[i].err, &exitErr) && exitErr.ExitCode() > worst {
+				worst = exitErr.ExitCode()
+			}
+		}
+	}
+
+	if len(errs) == 0 {
+		return nil
+	}
+
+	return &exitCodeError{code: worst, err: errors.Join(errs...)}
 }
 
 var instanceSelectorPattern = regexp.MustCompile(`^(srv|cli)-(\d+)$`)

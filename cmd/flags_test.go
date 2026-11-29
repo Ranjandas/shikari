@@ -13,7 +13,8 @@ func TestNameFlag(t *testing.T) {
 		required bool
 	}{
 		{createCmd, true}, {destroyCmd, true}, {envCmd, true}, {execCmd, true},
-		{scaleCmd, true}, {startCmd, true}, {stopCmd, true}, {listCmd, false},
+		{scaleCmd, true}, {startCmd, true}, {stopCmd, true}, {restartCmd, true},
+		{listCmd, false}, {shellCmd, false},
 	} {
 		flag := tt.cmd.Flags().Lookup("name")
 		if flag == nil || flag.Shorthand != "n" {
