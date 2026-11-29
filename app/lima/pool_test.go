@@ -1,6 +1,7 @@
 package lima
 
 import (
+	"context"
 	"errors"
 	"sync"
 	"sync/atomic"
@@ -76,5 +77,47 @@ func TestParallelism(t *testing.T) {
 		if got := Parallelism(); got != want {
 			t.Errorf("SHIKARI_PARALLELISM=%q: Parallelism() = %d, want %d", value, got, want)
 		}
+	}
+}
+
+func TestRunAllContextStopsOnCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	var started atomic.Int32
+
+	err := RunAllContext(ctx, []string{"a", "b", "c", "d"}, 1, 0, func(ctx context.Context, name string) error {
+		started.Add(1)
+		cancel()
+		return nil
+	})
+
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("RunAllContext = %v, want context.Canceled", err)
+	}
+	if got := started.Load(); got != 1 {
+		t.Errorf("started = %d, want 1", got)
+	}
+}
+
+func TestRunAllContextCancelsRetryWait(t *testing.T) {
+	origDelay := retryDelay
+	retryDelay = 10 * time.Second
+	t.Cleanup(func() { retryDelay = origDelay })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	start := time.Now()
+
+	err := RunAllContext(ctx, []string{"flaky"}, 1, 2, func(ctx context.Context, name string) error {
+		go func() {
+			time.Sleep(20 * time.Millisecond)
+			cancel()
+		}()
+		return errors.New("boom")
+	})
+
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("RunAllContext = %v, want context.Canceled", err)
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Errorf("retry wait was not cancelled promptly: took %v", elapsed)
 	}
 }

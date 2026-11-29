@@ -40,7 +40,7 @@ $ shikari stop -n murphy`,
 				return nil
 			}
 
-			return lima.RunAll(lima.Names(runningInstances), lima.Parallelism(), 0, lima.StopLimaVM)
+			return lima.RunAllContext(cmd.Context(), lima.Names(runningInstances), lima.Parallelism(), 0, lima.StopLimaVMContext)
 		},
 	}
 

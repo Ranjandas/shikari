@@ -4,6 +4,7 @@ Copyright © 2024 Ranjandas Athiyanathum Poyil thejranjan@gmail.com
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -36,14 +37,14 @@ $ shikari destroy -n murphy`,
 			}
 
 			if force {
-				return destroyVM(allInstances, true)
+				return destroyVM(cmd.Context(), allInstances, true)
 			}
 
 			if blocking := notStopped(allInstances); len(blocking) > 0 {
 				return fmt.Errorf("cannot destroy cluster %s, these instances are not stopped: %s. Stop them or rerun the command with -f", clusterName, strings.Join(blocking, ", "))
 			}
 
-			return destroyVM(allInstances, false)
+			return destroyVM(cmd.Context(), allInstances, false)
 		},
 	}
 
@@ -71,9 +72,9 @@ func notStopped(instances []lima.LimaVM) []string {
 	return blocking
 }
 
-func destroyVM(instances []lima.LimaVM, force bool) error {
+func destroyVM(ctx context.Context, instances []lima.LimaVM, force bool) error {
 	// A delete that fails is retried once, as it is safe to repeat
-	return lima.RunAll(lima.Names(instances), lima.Parallelism(), 1, func(vmName string) error {
-		return lima.DeleteLimaVM(vmName, force)
+	return lima.RunAllContext(ctx, lima.Names(instances), lima.Parallelism(), 1, func(ctx context.Context, vmName string) error {
+		return lima.DeleteLimaVMContext(ctx, vmName, force)
 	})
 }

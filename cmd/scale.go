@@ -42,7 +42,7 @@ func newScaleCmd() *cobra.Command {
 				fmt.Fprintln(os.Stderr, "Warning:", warning)
 			}
 
-			return opts.CreateCluster(true)
+			return opts.CreateClusterContext(cmd.Context(), true)
 		},
 	}
 

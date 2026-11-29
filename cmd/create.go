@@ -43,7 +43,7 @@ carrying the name as a prefix to easily identify.
 				return fmt.Errorf("cluster %s already exists", opts.Name)
 			}
 
-			return opts.CreateCluster(false)
+			return opts.CreateClusterContext(cmd.Context(), false)
 		},
 	}
 

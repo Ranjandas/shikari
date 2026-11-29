@@ -1,6 +1,7 @@
 package lima
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -37,6 +38,18 @@ func Parallelism() int {
 // once, and retries each failed call up to retries times. It returns the
 // errors of the calls that still failed, joined.
 func RunAll(names []string, parallelism int, retries int, fn func(vmName string) error) error {
+	return RunAllContext(context.Background(), names, parallelism, retries, func(_ context.Context, vmName string) error {
+		return fn(vmName)
+	})
+}
+
+// RunAllContext calls fn for every VM name, respecting context cancellation.
+// When ctx is cancelled, no new tasks are started and pending retries abort
+// immediately.
+func RunAllContext(ctx context.Context, names []string, parallelism int, retries int, fn func(ctx context.Context, vmName string) error) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if parallelism < 1 {
 		parallelism = 1
 	}
@@ -46,18 +59,45 @@ func RunAll(names []string, parallelism int, retries int, fn func(vmName string)
 	errs := make([]error, len(names))
 
 	for i, name := range names {
-		wg.Add(1)
-		slots <- struct{}{}
+		if ctx.Err() != nil {
+			errs[i] = ctx.Err()
+			break
+		}
 
+		select {
+		case slots <- struct{}{}:
+		case <-ctx.Done():
+			errs[i] = ctx.Err()
+			wg.Wait()
+			return errors.Join(errs...)
+		}
+
+		wg.Add(1)
 		go func(i int, name string) {
 			defer wg.Done()
 			defer func() { <-slots }()
 
-			err := fn(name)
-			for attempt := 1; err != nil && attempt <= retries; attempt++ {
-				fmt.Fprintf(os.Stderr, "%v, retrying (%d/%d)\n", err, attempt, retries)
-				time.Sleep(retryDelay)
-				err = fn(name)
+			err := fn(ctx, name)
+			for attempt := 1; err != nil && attempt <= retries && ctx.Err() == nil; attempt++ {
+				outputMu.Lock()
+				fmt.Fprintf(os.Stderr, "[%s] %v, retrying (%d/%d)\n", name, err, attempt, retries)
+				outputMu.Unlock()
+
+				if retryDelay > 0 {
+					timer := time.NewTimer(retryDelay)
+					select {
+					case <-ctx.Done():
+						timer.Stop()
+						errs[i] = ctx.Err()
+						return
+					case <-timer.C:
+					}
+				}
+				if ctx.Err() != nil {
+					errs[i] = ctx.Err()
+					return
+				}
+				err = fn(ctx, name)
 			}
 			errs[i] = err
 		}(i, name)
