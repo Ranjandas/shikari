@@ -72,11 +72,23 @@ func TestRunAllRetriesAndJoinsErrors(t *testing.T) {
 }
 
 func TestParallelism(t *testing.T) {
+	t.Cleanup(func() { SetConfigParallelism(DefaultParallelism) })
+
 	for value, want := range map[string]int{"": DefaultParallelism, "1": 1, "5": 5, "0": DefaultParallelism, "x": DefaultParallelism} {
 		t.Setenv("SHIKARI_PARALLELISM", value)
 		if got := Parallelism(); got != want {
 			t.Errorf("SHIKARI_PARALLELISM=%q: Parallelism() = %d, want %d", value, got, want)
 		}
+	}
+
+	SetConfigParallelism(6)
+	t.Setenv("SHIKARI_PARALLELISM", "")
+	if got := Parallelism(); got != 6 {
+		t.Errorf("config parallelism = %d, want 6", got)
+	}
+	t.Setenv("SHIKARI_PARALLELISM", "2")
+	if got := Parallelism(); got != 2 {
+		t.Errorf("env override = %d, want 2", got)
 	}
 }
 
