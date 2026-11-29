@@ -1,5 +1,5 @@
 /*
-Copyright © 2024 NAME HERE <EMAIL ADDRESS>
+Copyright © 2024 Ranjandas Athiyanathum Poyil thejranjan@gmail.com
 */
 package cmd
 
@@ -48,7 +48,7 @@ func init() {
 	addNameFlag(createCmd, true)
 	createCmd.Flags().StringVarP(&cluster.Arch, "arch", "a", defaultArch(), "the architecture of the VM (supported by Lima), defaults to the host architecture. Eg: aarch64, x86_64")
 	createCmd.Flags().StringVarP(&cluster.Template, "template", "t", "./hashibox.yaml", "name of lima template for the VMs")
-	createCmd.Flags().StringSliceVarP(&cluster.EnvVars, "env", "e", []string{}, "environment variables for the VMs, in the form key=value (can be used multiple times)")
+	createCmd.Flags().StringArrayVarP(&cluster.EnvVars, "env", "e", []string{}, "environment variables for the VMs, in the form key=value (can be used multiple times)")
 	createCmd.Flags().StringVarP(&cluster.ImgPath, "image", "i", "", "path to the disk image (qcow2 or raw) to be used for the VMs, overriding the one in the template")
 
 	createCmd.MarkFlagRequired("servers")

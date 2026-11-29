@@ -1,7 +1,7 @@
 module github.com/ranjandas/shikari
 
 // X.Y format only supported under vscode
-go 1.22.0
+go 1.26.0
 
 require github.com/spf13/cobra v1.8.0
 

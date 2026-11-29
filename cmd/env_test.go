@@ -84,3 +84,15 @@ func TestPickServerNoneRunning(t *testing.T) {
 		t.Errorf("pickServer error = %v, want no servers", err)
 	}
 }
+
+func TestGetK3SVariablesUnset(t *testing.T) {
+	c := ClientConfigOpts{Name: "murphy", Unset: true}
+
+	got, err := c.getK3SVariables()
+	if err != nil {
+		t.Fatalf("getK3SVariables(Unset) = %v", err)
+	}
+	if got != "unset KUBECONFIG" {
+		t.Errorf("getK3SVariables(Unset) = %q, want %q", got, "unset KUBECONFIG")
+	}
+}
