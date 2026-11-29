@@ -200,3 +200,73 @@ func TestCreateClusterImageSetsLocationAndArch(t *testing.T) {
 		t.Errorf(".images[0].arch = %q, want aarch64", got[".images[0].arch"])
 	}
 }
+
+func TestCreateClusterResourceAndNetworkOverrides(t *testing.T) {
+	fake := limatest.Install(t)
+
+	c := ShikariCluster{
+		Name:         "murphy",
+		Arch:         "aarch64",
+		NumServers:   1,
+		NumClients:   1,
+		Template:     "hashibox",
+		CPUs:         2,
+		ClientCPUs:   4,
+		Memory:       "2GiB",
+		ServerMemory: "4GiB",
+		Disk:         "40GiB",
+		Network:      "lima:user-v2",
+	}
+
+	if err := c.CreateCluster(false); err != nil {
+		t.Fatalf("CreateCluster = %v", err)
+	}
+
+	exprFor := func(vmName string) string {
+		for _, call := range fake.Calls() {
+			if len(call) > 2 && call[0] == "start" && call[2] == vmName {
+				for i, arg := range call {
+					if arg == "--set" && i+1 < len(call) {
+						return call[i+1]
+					}
+				}
+			}
+		}
+		return ""
+	}
+
+	srvExpr := exprFor("murphy-srv-01")
+	if !strings.Contains(srvExpr, ".cpus = 2") {
+		t.Errorf("srv expr = %q, want .cpus = 2", srvExpr)
+	}
+	srvVals := assignments(t, srvExpr)
+	if srvVals[".memory"] != "4GiB" || srvVals[".disk"] != "40GiB" || srvVals[".networks[0].lima"] != "user-v2" {
+		t.Errorf("srv assignments = %v", srvVals)
+	}
+
+	cliExpr := exprFor("murphy-cli-01")
+	if !strings.Contains(cliExpr, ".cpus = 4") {
+		t.Errorf("cli expr = %q, want .cpus = 4", cliExpr)
+	}
+	cliVals := assignments(t, cliExpr)
+	if cliVals[".memory"] != "2GiB" || cliVals[".disk"] != "40GiB" {
+		t.Errorf("cli assignments = %v", cliVals)
+	}
+}
+
+func TestCreateClusterResourceValidation(t *testing.T) {
+	limatest.Install(t)
+
+	tests := []ShikariCluster{
+		{Name: "murphy", NumServers: 1, Template: "hashibox", CPUs: -1},
+		{Name: "murphy", NumServers: 1, Template: "hashibox", Memory: "four"},
+		{Name: "murphy", NumServers: 1, Template: "hashibox", ClientDisk: "big"},
+		{Name: "murphy", NumServers: 1, Template: "hashibox", Network: "lima:"},
+	}
+
+	for _, c := range tests {
+		if err := c.CreateCluster(false); err == nil {
+			t.Errorf("CreateCluster(%+v) succeeded, want validation error", c)
+		}
+	}
+}

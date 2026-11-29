@@ -122,3 +122,18 @@ func TestYQSetterSetEnvDefault(t *testing.T) {
 		t.Error("setEnvDefault accepted an invalid key")
 	}
 }
+
+func TestYQSetterNetworkAndInt(t *testing.T) {
+	s := yqSetter{}
+	s.setInt(".cpus", 4)
+	s.setNetwork("vzNAT")
+	if got, want := s.expression(), `.cpus = 4 | .networks = [{"vzNAT": true}]`; got != want {
+		t.Errorf("expression = %q, want %q", got, want)
+	}
+
+	s2 := yqSetter{}
+	s2.setNetwork("lima:shared")
+	if got := assignments(t, s2.expression())[".networks[0].lima"]; got != "shared" {
+		t.Errorf("lima network = %q, want shared", got)
+	}
+}

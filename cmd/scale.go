@@ -54,6 +54,7 @@ func newScaleCmd() *cobra.Command {
 	c.Flags().StringVarP(&opts.ImgPath, "image", "i", "", "path to the disk image (qcow2 or raw) to be used for the VMs, overriding the one in the template")
 	c.Flags().BoolVarP(&opts.Force, "force", "f", false, "force scaling down of the cluster VMs")
 	c.Flags().StringVarP(&opts.Arch, "arch", "a", defaultArch(), "the architecture of the VM (supported by Lima), defaults to the arch of the cluster. Eg: aarch64, x86_64")
+	addResourceFlags(c, &opts)
 
 	c.MarkFlagsOneRequired("clients", "servers")
 
