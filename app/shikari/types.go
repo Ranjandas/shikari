@@ -21,4 +21,7 @@ type ShikariCluster struct {
 	ServerDisk   string
 	ClientDisk   string
 	Network      string
+	Ordered      bool   // spawn servers before clients on create
+	Rollback     bool   // delete newly created VMs if create fails partway
+	PreDestroy   string // remote command to run before deleting VMs on scale down
 }

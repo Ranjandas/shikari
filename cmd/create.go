@@ -54,6 +54,8 @@ carrying the name as a prefix to easily identify.
 	c.Flags().StringVarP(&opts.Template, "template", "t", "./hashibox.yaml", "name of lima template for the VMs")
 	c.Flags().StringArrayVarP(&opts.EnvVars, "env", "e", []string{}, "environment variables for the VMs, in the form key=value (can be used multiple times)")
 	c.Flags().StringVarP(&opts.ImgPath, "image", "i", "", "path to the disk image (qcow2 or raw) to be used for the VMs, overriding the one in the template")
+	c.Flags().BoolVar(&opts.Ordered, "ordered", false, "spawn server VMs before client VMs and inject SHIKARI_SERVER_IPS into clients")
+	c.Flags().BoolVar(&opts.Rollback, "rollback", false, "delete newly created VMs if cluster creation fails partway")
 	addResourceFlags(c, &opts)
 
 	c.MarkFlagRequired("servers")

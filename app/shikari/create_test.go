@@ -270,3 +270,160 @@ func TestCreateClusterResourceValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestCreateClusterOrderedSkipsClientsOnServerFailure(t *testing.T) {
+	fake := limatest.Install(t)
+	fake.FailOn("murphy-srv-01")
+
+	c := ShikariCluster{
+		Name:       "murphy",
+		Arch:       "aarch64",
+		NumServers: 1,
+		NumClients: 2,
+		Template:   "hashibox",
+		Ordered:    true,
+	}
+
+	if err := c.CreateCluster(false); err == nil {
+		t.Fatal("CreateCluster succeeded, want server failure")
+	}
+
+	if got := startedVMs(fake.Calls()); !reflect.DeepEqual(got, []string{"murphy-srv-01"}) {
+		t.Errorf("started %v, want only murphy-srv-01 (clients must not start)", got)
+	}
+}
+
+func TestCreateClusterOrderedInjectsServerIPs(t *testing.T) {
+	dir := t.TempDir()
+	script := `#!/bin/sh
+dir=$(dirname "$0")
+line=""
+for arg in "$@"; do line="$line$arg$(printf '\037')"; done
+printf '%s\n' "$line" >> "$dir/calls"
+case "$1" in
+list) ;;
+shell)
+  case "$2" in
+  murphy-srv-01) echo '[{"ifname":"lima0","addr_info":[{"family":"inet","local":"192.168.105.10"}]}]' ;;
+  murphy-srv-02) echo '[{"ifname":"lima0","addr_info":[{"family":"inet","local":"192.168.105.11"}]}]' ;;
+  esac
+  ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "limactl"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	c := ShikariCluster{
+		Name:       "murphy",
+		Arch:       "aarch64",
+		NumServers: 2,
+		NumClients: 1,
+		Template:   "hashibox",
+		Ordered:    true,
+	}
+
+	if err := c.CreateCluster(false); err != nil {
+		t.Fatalf("CreateCluster(ordered) = %v", err)
+	}
+
+	raw, err := os.ReadFile(filepath.Join(dir, "calls"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var calls [][]string
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		calls = append(calls, strings.Split(strings.TrimSuffix(line, "\x1f"), "\x1f"))
+	}
+
+	env := injectedEnv(t, calls, "murphy-cli-01")
+	if env["SHIKARI_SERVER_IPS"] != "192.168.105.10,192.168.105.11" {
+		t.Errorf("SHIKARI_SERVER_IPS = %q, want 192.168.105.10,192.168.105.11", env["SHIKARI_SERVER_IPS"])
+	}
+}
+
+func TestCreateClusterRollbackDeletesSucceededVMs(t *testing.T) {
+	fake := limatest.Install(t)
+	fake.FailOn("murphy-srv-02")
+
+	c := ShikariCluster{
+		Name:       "murphy",
+		Arch:       "aarch64",
+		NumServers: 2,
+		Template:   "hashibox",
+		Rollback:   true,
+	}
+
+	err := c.CreateCluster(false)
+	if err == nil || !strings.Contains(err.Error(), "murphy-srv-02") {
+		t.Fatalf("CreateCluster(rollback) = %v, want murphy-srv-02 error", err)
+	}
+
+	var deleted []string
+	for _, call := range fake.Calls() {
+		if len(call) == 3 && call[0] == "delete" && call[1] == "-f" {
+			deleted = append(deleted, call[2])
+		}
+	}
+	if !reflect.DeepEqual(deleted, []string{"murphy-srv-01"}) {
+		t.Errorf("rolled back %v, want [murphy-srv-01]", deleted)
+	}
+}
+
+func TestScaleDownPreDestroyHook(t *testing.T) {
+	existing := []string{
+		instance("murphy-srv-01", "Running"),
+		instance("murphy-srv-02", "Running"),
+		instance("murphy-srv-03", "Running"),
+	}
+
+	t.Run("runs hook before deleting", func(t *testing.T) {
+		fake := limatest.Install(t, existing...)
+
+		c := ShikariCluster{
+			Name:       "murphy",
+			NumServers: 2,
+			ServersSet: true,
+			Template:   "hashibox",
+			Force:      true,
+			PreDestroy: "consul leave",
+		}
+		if err := c.CreateCluster(true); err != nil {
+			t.Fatalf("CreateCluster(scale) = %v", err)
+		}
+
+		want := [][]string{
+			{"delete", "-f", "murphy-srv-03"},
+			{"shell", "murphy-srv-03", "sh", "-c", "consul leave"},
+		}
+		if got := fake.Calls(); !reflect.DeepEqual(got, want) {
+			t.Errorf("calls = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("skips delete when hook fails", func(t *testing.T) {
+		fake := limatest.Install(t, existing...)
+		fake.FailOn("murphy-srv-02")
+
+		c := ShikariCluster{
+			Name:       "murphy",
+			NumServers: 1,
+			ServersSet: true,
+			Template:   "hashibox",
+			Force:      true,
+			PreDestroy: "consul leave",
+		}
+		err := c.CreateCluster(true)
+		if err == nil || !strings.Contains(err.Error(), "pre-destroy hook failed on murphy-srv-02") {
+			t.Fatalf("CreateCluster(scale) = %v, want pre-destroy failure on murphy-srv-02", err)
+		}
+
+		for _, call := range fake.Calls() {
+			if len(call) == 3 && call[0] == "delete" && call[2] == "murphy-srv-02" {
+				t.Errorf("murphy-srv-02 was deleted despite failed pre-destroy hook")
+			}
+		}
+	})
+}
