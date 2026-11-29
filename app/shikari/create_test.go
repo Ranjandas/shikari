@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ranjandas/shikari/app/lima"
 	"github.com/ranjandas/shikari/internal/limatest"
 )
 
@@ -426,4 +427,75 @@ func TestScaleDownPreDestroyHook(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestClusterMetadataRecordedAndInheritedOnScale(t *testing.T) {
+	imgFile := filepath.Join(t.TempDir(), "custom.qcow2")
+	if err := os.WriteFile(imgFile, []byte("img"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Verify create records SHIKARI_IMAGE, SHIKARI_NETWORK, SHIKARI_CPUS/MEMORY/DISK, SHIKARI_USER_ENV_KEYS
+	fake := limatest.Install(t)
+	c := ShikariCluster{
+		Name:         "murphy",
+		Arch:         "aarch64",
+		NumServers:   1,
+		Template:     "hashibox",
+		ImgPath:      imgFile,
+		Network:      "lima:shared",
+		ServerCPUs:   3,
+		ServerMemory: "6GiB",
+		ServerDisk:   "80GiB",
+		EnvVars:      []string{"CONSUL_DC=dc1", "CONSUL_LICENSE=secret", "FOO=bar"},
+	}
+	if err := c.CreateCluster(false); err != nil {
+		t.Fatalf("CreateCluster = %v", err)
+	}
+
+	env := injectedEnv(t, fake.Calls(), "murphy-srv-01")
+	if env["SHIKARI_IMAGE"] != imgFile ||
+		env["SHIKARI_NETWORK"] != "lima:shared" ||
+		env["SHIKARI_CPUS"] != "3" ||
+		env["SHIKARI_MEMORY"] != "6GiB" ||
+		env["SHIKARI_DISK"] != "80GiB" ||
+		env["SHIKARI_USER_ENV_KEYS"] != "CONSUL_DC,FOO" {
+		t.Errorf("recorded metadata env = %v", env)
+	}
+
+	// 2. Verify InheritFromCluster restores all recorded metadata unless overridden
+	scaleReq := ShikariCluster{
+		Name:    "murphy",
+		EnvVars: []string{"FOO=override"},
+	}
+	existing := []lima.LimaVM{
+		{
+			Name: "murphy-srv-01",
+			Arch: "aarch64",
+			Config: lima.Config{Env: map[string]string{
+				"SHIKARI_CLUSTER_NAME":  "murphy",
+				"SHIKARI_TEMPLATE":      "template://hashibox",
+				"SHIKARI_IMAGE":         imgFile,
+				"SHIKARI_NETWORK":       "lima:shared",
+				"SHIKARI_CPUS":          "3",
+				"SHIKARI_MEMORY":        "6GiB",
+				"SHIKARI_DISK":          "80GiB",
+				"SHIKARI_USER_ENV_KEYS": "CONSUL_DC,FOO",
+				"CONSUL_DC":             "dc1",
+				"FOO":                   "bar",
+			}},
+		},
+	}
+
+	if warn := scaleReq.InheritFromCluster(existing, InheritFlags{}); warn != "" {
+		t.Errorf("unexpected warning: %s", warn)
+	}
+	if scaleReq.ImgPath != imgFile || scaleReq.Network != "lima:shared" ||
+		scaleReq.ServerCPUs != 3 || scaleReq.ServerMemory != "6GiB" || scaleReq.ServerDisk != "80GiB" {
+		t.Errorf("inherited scaleReq = %+v", scaleReq)
+	}
+	wantEnv := []string{"FOO=override", "CONSUL_DC=dc1"}
+	if !reflect.DeepEqual(scaleReq.EnvVars, wantEnv) {
+		t.Errorf("inherited EnvVars = %v, want %v", scaleReq.EnvVars, wantEnv)
+	}
 }

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -84,6 +85,10 @@ func (c ShikariCluster) CreateClusterContext(ctx context.Context, scale bool) er
 		return err
 	}
 
+	if userKeys := userEnvKeys(c.EnvVars); len(userKeys) > 0 {
+		_ = setter.setEnv("SHIKARI_USER_ENV_KEYS", strings.Join(userKeys, ","))
+	}
+
 	var errs []error
 
 	if len(vmsToCreate) > 0 {
@@ -102,16 +107,18 @@ func (c ShikariCluster) CreateClusterContext(ctx context.Context, scale bool) er
 				return err
 			}
 
-			// Override the image from the template
+			// Override the image from the template and record for scale
 			setter.exprs = append(setter.exprs, ".images = [{}]")
 			setter.set(".images[0].location", absolutePath)
 			if c.Arch != "" {
 				setter.set(".images[0].arch", c.Arch)
 			}
+			_ = setter.setEnv("SHIKARI_IMAGE", absolutePath)
 		}
 
 		if c.Network != "" {
 			setter.setNetwork(c.Network)
+			_ = setter.setEnv("SHIKARI_NETWORK", c.Network)
 		}
 
 		// A spawn that fails is not retried, as the half-created VM would make the
@@ -128,12 +135,15 @@ func (c ShikariCluster) CreateClusterContext(ctx context.Context, scale bool) er
 				cpus, memory, disk := c.resourcesForMode(mode)
 				if cpus > 0 {
 					vmSetter.setInt(".cpus", cpus)
+					_ = vmSetter.setEnv("SHIKARI_CPUS", strconv.Itoa(cpus))
 				}
 				if memory != "" {
 					vmSetter.set(".memory", memory)
+					_ = vmSetter.setEnv("SHIKARI_MEMORY", memory)
 				}
 				if disk != "" {
 					vmSetter.set(".disk", disk)
+					_ = vmSetter.setEnv("SHIKARI_DISK", disk)
 				}
 
 				if err := lima.SpawnLimaVMContext(ctx, vmName, c.Arch, tmpl, vmSetter.expression()); err != nil {
@@ -375,24 +385,131 @@ func scenarioName(template string) string {
 	return name
 }
 
+// InheritFlags reports which create/scale flags were explicitly passed on the
+// command line so InheritFromCluster preserves user overrides.
+type InheritFlags struct {
+	Arch         bool
+	Template     bool
+	Image        bool
+	Network      bool
+	CPUs         bool
+	ServerCPUs   bool
+	ClientCPUs   bool
+	Memory       bool
+	ServerMemory bool
+	ClientMemory bool
+	Disk         bool
+	ServerDisk   bool
+	ClientDisk   bool
+}
+
 // InheritFrom makes a scale request create VMs like the existing VM of the
 // cluster: arch and template are taken from it unless set on the command line.
 // It returns a warning when the template could not be inherited.
 func (c *ShikariCluster) InheritFrom(vm lima.LimaVM, archSet bool, templateSet bool) string {
-	if !archSet && vm.Arch != "" {
-		c.Arch = vm.Arch
-	}
+	return c.InheritFromCluster([]lima.LimaVM{vm}, InheritFlags{Arch: archSet, Template: templateSet})
+}
 
-	if templateSet {
+// InheritFromCluster populates unset fields on a scale request from the
+// SHIKARI_* metadata recorded on existing cluster VMs at create time.
+func (c *ShikariCluster) InheritFromCluster(instances []lima.LimaVM, set InheritFlags) string {
+	if len(instances) == 0 {
 		return ""
 	}
 
-	if template := vm.Config.Env["SHIKARI_TEMPLATE"]; template != "" {
+	ref := instances[0]
+	if !set.Arch && ref.Arch != "" {
+		c.Arch = ref.Arch
+	}
+
+	if !set.Image && c.ImgPath == "" {
+		if img := ref.Config.Env["SHIKARI_IMAGE"]; img != "" {
+			c.ImgPath = img
+		}
+	}
+
+	if !set.Network && c.Network == "" {
+		if net := ref.Config.Env["SHIKARI_NETWORK"]; net != "" {
+			c.Network = net
+		}
+	}
+
+	inheritRoleResources := func(roleVMs []lima.LimaVM, fallback lima.LimaVM, cpusDst *int, memDst *string, diskDst *string, cpusSet, memSet, diskSet bool) {
+		src := fallback
+		if len(roleVMs) > 0 {
+			src = roleVMs[0]
+		}
+		if !cpusSet && !set.CPUs && *cpusDst == 0 {
+			if v, err := strconv.Atoi(src.Config.Env["SHIKARI_CPUS"]); err == nil && v > 0 {
+				*cpusDst = v
+			}
+		}
+		if !memSet && !set.Memory && *memDst == "" {
+			if v := src.Config.Env["SHIKARI_MEMORY"]; v != "" {
+				*memDst = v
+			}
+		}
+		if !diskSet && !set.Disk && *diskDst == "" {
+			if v := src.Config.Env["SHIKARI_DISK"]; v != "" {
+				*diskDst = v
+			}
+		}
+	}
+
+	servers := lima.GetServerInstances(instances)
+	clients := lima.GetClientInstances(instances)
+	inheritRoleResources(servers, ref, &c.ServerCPUs, &c.ServerMemory, &c.ServerDisk, set.ServerCPUs, set.ServerMemory, set.ServerDisk)
+	inheritRoleResources(clients, ref, &c.ClientCPUs, &c.ClientMemory, &c.ClientDisk, set.ClientCPUs, set.ClientMemory, set.ClientDisk)
+
+	// Inherit recorded non-license user env vars unless overridden via --env
+	if keysRaw := ref.Config.Env["SHIKARI_USER_ENV_KEYS"]; keysRaw != "" {
+		existingKeys := map[string]bool{}
+		for _, e := range c.EnvVars {
+			if k, _, ok := strings.Cut(e, "="); ok {
+				existingKeys[k] = true
+			}
+		}
+		for _, key := range strings.Split(keysRaw, ",") {
+			key = strings.TrimSpace(key)
+			if key == "" || existingKeys[key] {
+				continue
+			}
+			if val, ok := ref.Config.Env[key]; ok && val != "" {
+				c.EnvVars = append(c.EnvVars, key+"="+val)
+			}
+		}
+	}
+
+	if set.Template {
+		return ""
+	}
+
+	if template := ref.Config.Env["SHIKARI_TEMPLATE"]; template != "" {
 		c.Template = template
 		return ""
 	}
 
 	return fmt.Sprintf("cluster %s does not record the template it was created with, using %s. Pass -t to choose another", c.Name, c.Template)
+}
+
+func userEnvKeys(envVars []string) []string {
+	seen := map[string]bool{}
+	var keys []string
+	for _, e := range envVars {
+		k, _, ok := strings.Cut(e, "=")
+		if !ok || k == "" {
+			continue
+		}
+		if strings.HasPrefix(k, "SHIKARI_") || strings.HasSuffix(k, "_LICENSE") {
+			continue
+		}
+		if !seen[k] {
+			seen[k] = true
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 func launchMode(scale bool) string {
