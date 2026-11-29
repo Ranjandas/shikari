@@ -15,6 +15,7 @@ var createCmd = newCreateCmd()
 
 func newCreateCmd() *cobra.Command {
 	var opts shikari.ShikariCluster
+	var scenarioSpec string
 
 	c := &cobra.Command{
 		Use:   "create",
@@ -32,6 +33,17 @@ carrying the name as a prefix to easily identify.
 			return loadLicensesInto(&opts.EnvVars)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if scenarioSpec != "" {
+				if cmd.Flags().Changed("template") {
+					return fmt.Errorf("cannot use --scenario and --template together")
+				}
+				tmplPath, err := resolveScenarioTemplate(cmd.Context(), configFromCmd(cmd), scenarioSpec)
+				if err != nil {
+					return err
+				}
+				opts.Template = tmplPath
+			}
+
 			// Deliberately broader than cluster membership: refuse to create when
 			// any Lima VM shares the "<name>-" prefix, to avoid name collisions.
 			instances, err := lima.GetInstancesByPrefix(opts.Name)
@@ -52,6 +64,7 @@ carrying the name as a prefix to easily identify.
 	addNameFlag(c, &opts.Name, true)
 	c.Flags().StringVarP(&opts.Arch, "arch", "a", defaultArch(), "the architecture of the VM (supported by Lima), defaults to the host architecture. Eg: aarch64, x86_64")
 	c.Flags().StringVarP(&opts.Template, "template", "t", "./hashibox.yaml", "name of lima template for the VMs")
+	c.Flags().StringVar(&scenarioSpec, "scenario", "", "name of a scenario (eg: nomad-consul-quickstart[@ref]); pulled automatically if not cached locally")
 	c.Flags().StringArrayVarP(&opts.EnvVars, "env", "e", []string{}, "environment variables for the VMs, in the form key=value (can be used multiple times)")
 	c.Flags().StringVarP(&opts.ImgPath, "image", "i", "", "path to the disk image (qcow2 or raw) to be used for the VMs, overriding the one in the template")
 	c.Flags().BoolVar(&opts.Ordered, "ordered", false, "spawn server VMs before client VMs and inject SHIKARI_SERVER_IPS into clients")
