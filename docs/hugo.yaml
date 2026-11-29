@@ -1,0 +1,56 @@
+baseURL: https://ranjandas.github.io/shikari/
+title: Shikari
+enableRobotsTXT: true
+enableGitInfo: true
+
+module:
+  imports:
+    - path: github.com/imfing/hextra
+
+markup:
+  goldmark:
+    renderer:
+      unsafe: true
+  highlight:
+    noClasses: false
+
+menu:
+  main:
+    - name: Documentation
+      pageRef: /docs
+      weight: 1
+    - name: Guides
+      pageRef: /docs/guides
+      weight: 2
+    - name: CLI Reference
+      pageRef: /docs/commands
+      weight: 3
+    - name: Scenarios ↗
+      url: "https://github.com/Ranjandas/shikari-scenarios"
+      weight: 4
+    - name: Search
+      weight: 5
+      params:
+        type: search
+    - name: GitHub
+      weight: 6
+      url: "https://github.com/Ranjandas/shikari"
+      params:
+        icon: github
+
+params:
+  description: An opinionated multi-VM local cluster provisioner powered by Lima.
+  navbar:
+    displayTitle: true
+    displayLogo: false
+  footer:
+    displayCopyright: false
+    displayPoweredBy: true
+  editURL:
+    enable: true
+    base: "https://github.com/Ranjandas/shikari/edit/main/docs/content"
+  page:
+    width: normal
+  theme:
+    default: system
+    displayToggle: true
