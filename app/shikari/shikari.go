@@ -91,13 +91,13 @@ func (c ShikariCluster) CreateCluster(scale bool) error {
 			if err := checkImage(absolutePath); err != nil {
 				return err
 			}
-		}
 
-		// // Override the image from the template
-		if len(c.ImgPath) > 0 {
-			absolutePath, _ := filepath.Abs(c.ImgPath)
+			// Override the image from the template
 			setter.exprs = append(setter.exprs, ".images = [{}]")
 			setter.set(".images[0].location", absolutePath)
+			if c.Arch != "" {
+				setter.set(".images[0].arch", c.Arch)
+			}
 		}
 
 		// A spawn that fails is not retried, as the half-created VM would make the

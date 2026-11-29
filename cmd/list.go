@@ -132,6 +132,10 @@ func getImageLocation(vm lima.LimaVM) string {
 		}
 	}
 
+	if location == "" && len(vm.Config.Images) == 1 && vm.Config.Images[0].Arch == "" {
+		location = vm.Config.Images[0].Location
+	}
+
 	// If location is empty, return it as-is
 	if location == "" {
 		return location

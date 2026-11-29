@@ -2,6 +2,8 @@ package shikari
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -163,4 +165,38 @@ func TestScaleDown(t *testing.T) {
 			t.Errorf("limactl calls = %v, want %v", got, want)
 		}
 	})
+}
+
+func TestCreateClusterImageSetsLocationAndArch(t *testing.T) {
+	fake := limatest.Install(t)
+
+	imgFile := filepath.Join(t.TempDir(), "custom.qcow2")
+	if err := os.WriteFile(imgFile, []byte("img"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	c := ShikariCluster{Name: "murphy", Arch: "aarch64", NumServers: 1, Template: "hashibox", ImgPath: imgFile}
+	if err := c.CreateCluster(false); err != nil {
+		t.Fatalf("CreateCluster = %v", err)
+	}
+
+	calls := fake.Calls()
+	if len(calls) != 1 {
+		t.Fatalf("calls = %v, want 1", calls)
+	}
+
+	var expr string
+	for i, arg := range calls[0] {
+		if arg == "--set" && i+1 < len(calls[0]) {
+			expr = calls[0][i+1]
+		}
+	}
+
+	got := assignments(t, expr)
+	if got[".images[0].location"] != imgFile {
+		t.Errorf(".images[0].location = %q, want %q", got[".images[0].location"], imgFile)
+	}
+	if got[".images[0].arch"] != "aarch64" {
+		t.Errorf(".images[0].arch = %q, want aarch64", got[".images[0].arch"])
+	}
 }

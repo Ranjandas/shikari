@@ -62,3 +62,22 @@ func TestListRejectsUnknownOutput(t *testing.T) {
 		t.Errorf("listInstances with -o yaml = %v, want an error naming it", err)
 	}
 }
+
+func TestListImageFallbackWithoutArch(t *testing.T) {
+	limatest.Install(t,
+		`{"name":"murphy-srv-01","status":"Stopped","arch":"aarch64","config":{"env":{"SHIKARI_CLUSTER_NAME":"murphy"},"images":[{"location":"/images/raw.img"}]}}`,
+	)
+
+	var out bytes.Buffer
+	if err := listInstances(&out, "murphy", "json"); err != nil {
+		t.Fatalf("listInstances = %v", err)
+	}
+
+	var got []listedVM
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal = %v", err)
+	}
+	if len(got) != 1 || got[0].Image != "/images/raw.img" {
+		t.Errorf("got = %+v, want Image /images/raw.img", got)
+	}
+}
