@@ -1,0 +1,417 @@
+/* ==========================================================================
+   Shikari — Safari Comic & Expedition Field-Guide Theme for Hextra
+   Inspired by classic Indian jungle-adventure comics: warm khaki parchment,
+   deep canopy green, pith-helmet ochre, terracotta accents, and crisp ink
+   comic-panel framing.
+   ========================================================================== */
+
+:root {
+  --primary-hue: 158deg;
+  --primary-saturation: 56%;
+  --primary-lightness: 30%;
+
+  --safari-bg: #faf6ec;
+  --safari-surface: #f4ecd8;
+  --safari-card: #fffdf7;
+  --safari-ink: #192b23;
+  --safari-muted: #4b5f55;
+  --safari-jungle: #175943;
+  --safari-jungle-deep: #103d2e;
+  --safari-ochre: #e2a43b;
+  --safari-ochre-soft: #f7e2ad;
+  --safari-terracotta: #c24b27;
+  --safari-border: #1b342a;
+  --safari-dot: rgba(27, 52, 42, 0.08);
+  --safari-shadow: #1b342a;
+}
+
+.dark {
+  --primary-hue: 40deg;
+  --primary-saturation: 78%;
+  --primary-lightness: 58%;
+
+  --safari-bg: #0c1713;
+  --safari-surface: #12231d;
+  --safari-card: #142821;
+  --safari-ink: #f3ebd7;
+  --safari-muted: #a6bcae;
+  --safari-jungle: #2ea479;
+  --safari-jungle-deep: #1d6f52;
+  --safari-ochre: #eab24c;
+  --safari-ochre-soft: rgba(234, 178, 76, 0.16);
+  --safari-terracotta: #e36a45;
+  --safari-border: #2e4f42;
+  --safari-dot: rgba(234, 178, 76, 0.09);
+  --safari-shadow: #050c09;
+}
+
+/* Base typography & warm parchment / deep canopy canvas */
+body {
+  background-color: var(--safari-bg) !important;
+  color: var(--safari-ink);
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
+}
+
+h1, h2, h3, h4,
+.safari-display {
+  font-family: "Bricolage Grotesque", "Inter", system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+code, pre, .safari-mono {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Navbar — warm parchment bar with crisp explorer ink underline */
+.hextra-nav-container,
+.hextra-nav-container-blur {
+  background-color: rgba(250, 246, 236, 0.9) !important;
+  border-bottom: 2px solid var(--safari-border) !important;
+}
+
+.dark .hextra-nav-container,
+.dark .hextra-nav-container-blur {
+  background-color: rgba(12, 23, 19, 0.9) !important;
+  border-bottom: 2px solid var(--safari-border) !important;
+}
+
+/* Sidebar & Footer warmth */
+.hextra-footer {
+  background-color: var(--safari-surface) !important;
+  border-top: 2px solid var(--safari-border) !important;
+}
+
+/* Comic-inked Hextra cards across all docs pages */
+.hextra-card {
+  background-color: var(--safari-card) !important;
+  border: 2px solid var(--safari-border) !important;
+  border-radius: 12px !important;
+  box-shadow: 4px 4px 0 var(--safari-shadow) !important;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease !important;
+}
+
+.hextra-card:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 var(--safari-shadow) !important;
+  background-color: var(--safari-surface) !important;
+}
+
+/* ==========================================================================
+   Homepage — Safari Comic Hero & Expedition Panels
+   ========================================================================== */
+
+.safari-hero {
+  position: relative;
+  overflow: hidden;
+  border: 2.5px solid var(--safari-border);
+  border-radius: 20px;
+  padding: 2.75rem 2.25rem;
+  margin-top: 1.5rem;
+  background-color: var(--safari-surface);
+  background-image:
+    radial-gradient(var(--safari-dot) 1.6px, transparent 1.6px),
+    linear-gradient(135deg, rgba(226, 164, 59, 0.14) 0%, rgba(23, 89, 67, 0.08) 100%);
+  background-size: 16px 16px, 100% 100%;
+  box-shadow: 7px 7px 0 var(--safari-shadow);
+}
+
+.safari-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 2.25rem;
+  align-items: center;
+}
+
+@media (max-width: 900px) {
+  .safari-hero {
+    padding: 1.75rem 1.25rem;
+  }
+  .safari-hero-grid {
+    grid-template-columns: 1fr;
+    gap: 1.75rem;
+  }
+}
+
+.safari-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.85rem;
+  border: 2px solid var(--safari-border);
+  border-radius: 999px;
+  background-color: var(--safari-ochre-soft);
+  color: var(--safari-ink);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  box-shadow: 2.5px 2.5px 0 var(--safari-shadow);
+  margin-bottom: 1.15rem;
+}
+
+.safari-stamp-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background-color: var(--safari-terracotta);
+  display: inline-block;
+}
+
+.safari-hero-title {
+  font-size: clamp(2.15rem, 4.2vw, 3.35rem);
+  line-height: 1.08;
+  font-weight: 800;
+  color: var(--safari-ink);
+  margin: 0 0 1rem 0;
+}
+
+.safari-highlight {
+  position: relative;
+  display: inline-block;
+  padding: 0 0.2rem;
+  background: linear-gradient(180deg, transparent 58%, var(--safari-ochre) 58%, var(--safari-ochre) 92%, transparent 92%);
+}
+
+.dark .safari-highlight {
+  background: linear-gradient(180deg, transparent 62%, rgba(234, 178, 76, 0.32) 62%, rgba(234, 178, 76, 0.32) 94%, transparent 94%);
+  color: #f9d98b;
+}
+
+.safari-hero-sub {
+  font-size: 1.08rem;
+  line-height: 1.6;
+  color: var(--safari-muted);
+  margin: 0 0 1.6rem 0;
+  max-width: 36rem;
+}
+
+.safari-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+  align-items: center;
+}
+
+.safari-btn-primary,
+.safari-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.72rem 1.35rem;
+  border-radius: 10px;
+  border: 2px solid var(--safari-border);
+  font-weight: 700;
+  font-size: 0.95rem;
+  text-decoration: none !important;
+  box-shadow: 4px 4px 0 var(--safari-shadow);
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.safari-btn-primary {
+  background-color: var(--safari-jungle);
+  color: #fffdf7 !important;
+}
+
+.dark .safari-btn-primary {
+  background-color: var(--safari-ochre);
+  color: #0e1c17 !important;
+  border-color: #09130f;
+}
+
+.safari-btn-secondary {
+  background-color: var(--safari-card);
+  color: var(--safari-ink) !important;
+}
+
+.safari-btn-primary:hover,
+.safari-btn-secondary:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 var(--safari-shadow);
+}
+
+/* Comic-panel Terminal Preview */
+.safari-terminal {
+  border: 2.5px solid var(--safari-border);
+  border-radius: 14px;
+  background-color: #11211b;
+  color: #eef5ec;
+  box-shadow: 6px 6px 0 var(--safari-shadow);
+  overflow: hidden;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.8rem;
+  line-height: 1.55;
+}
+
+.safari-terminal-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.55rem 0.9rem;
+  background-color: #193128;
+  border-bottom: 2px solid #26473b;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: #d8c28d;
+  text-transform: uppercase;
+}
+
+.safari-terminal-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.safari-terminal-dots span {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.safari-terminal-body {
+  padding: 1rem 1.1rem;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.t-prompt { color: #eab24c; font-weight: 600; }
+.t-cmd { color: #ffffff; font-weight: 600; }
+.t-vm { color: #6ee7b7; }
+.t-ok { color: #4ade80; font-weight: 600; }
+.t-dim { color: #8da89b; }
+.t-tag { color: #f6ad55; }
+
+/* Section headers with comic expedition caption tag */
+.safari-section-head {
+  margin-top: 3.25rem;
+  margin-bottom: 1.25rem;
+}
+
+.safari-kicker {
+  display: inline-block;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--safari-terracotta);
+  margin-bottom: 0.35rem;
+}
+
+.safari-section-title {
+  font-size: 1.75rem;
+  font-weight: 800;
+  margin: 0;
+  color: var(--safari-ink);
+}
+
+/* 3-Panel Comic Strip Walkthrough */
+.safari-comic-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin-top: 1.25rem;
+}
+
+@media (max-width: 900px) {
+  .safari-comic-strip {
+    grid-template-columns: 1fr;
+  }
+}
+
+.safari-panel {
+  position: relative;
+  border: 2.5px solid var(--safari-border);
+  border-radius: 14px;
+  background-color: var(--safari-card);
+  padding: 1.25rem;
+  box-shadow: 5px 5px 0 var(--safari-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.safari-panel-badge {
+  align-self: flex-start;
+  padding: 0.18rem 0.55rem;
+  border: 1.8px solid var(--safari-border);
+  border-radius: 6px;
+  background-color: var(--safari-ochre);
+  color: #16241e;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.safari-panel h3 {
+  font-size: 1.12rem;
+  font-weight: 800;
+  margin: 0.15rem 0 0 0;
+  color: var(--safari-ink);
+}
+
+.safari-panel p {
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--safari-muted);
+  margin: 0;
+}
+
+.safari-panel-code {
+  margin-top: auto;
+  padding: 0.7rem 0.85rem;
+  border-radius: 8px;
+  background-color: #11211b;
+  border: 1.5px solid var(--safari-border);
+  color: #e8f1eb;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.76rem;
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+/* Jungle trail divider */
+.safari-trail-divider {
+  margin: 2.5rem 0 0.5rem 0;
+  width: 100%;
+  opacity: 0.92;
+}
+
+/* Expedition quote / lore callout at bottom of home */
+.safari-lore {
+  margin-top: 3rem;
+  margin-bottom: 1.5rem;
+  padding: 1.5rem 1.75rem;
+  border: 2px dashed var(--safari-border);
+  border-radius: 14px;
+  background-color: var(--safari-surface);
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+@media (max-width: 640px) {
+  .safari-lore {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+.safari-lore-icon {
+  flex-shrink: 0;
+  width: 52px;
+  height: 52px;
+}
+
+.safari-lore p {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.6;
+  color: var(--safari-muted);
+}
+
+.safari-lore strong {
+  color: var(--safari-ink);
+}
