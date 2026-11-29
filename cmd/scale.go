@@ -16,6 +16,7 @@ var scaleCmd = newScaleCmd()
 
 func newScaleCmd() *cobra.Command {
 	var opts shikari.ShikariCluster
+	var groupSpecs []string
 
 	c := &cobra.Command{
 		Use:   "scale",
@@ -33,6 +34,12 @@ func newScaleCmd() *cobra.Command {
 			if len(instances) == 0 {
 				return fmt.Errorf("cluster %s not found", opts.Name)
 			}
+
+			groups, err := parseGroupSpecs(groupSpecs)
+			if err != nil {
+				return err
+			}
+			opts.Groups = groups
 
 			opts.ServersSet = cmd.Flags().Changed("servers")
 			opts.ClientsSet = cmd.Flags().Changed("clients")
@@ -62,6 +69,7 @@ func newScaleCmd() *cobra.Command {
 
 	c.Flags().Uint8VarP(&opts.NumServers, "servers", "s", 0, "number of servers")
 	c.Flags().Uint8VarP(&opts.NumClients, "clients", "c", 0, "number of clients")
+	c.Flags().StringArrayVarP(&groupSpecs, "group", "g", []string{}, "named node group target count in the form name=count (can be used multiple times, eg: vault=2)")
 	addNameFlag(c, &opts.Name, true)
 	c.Flags().StringVarP(&opts.Template, "template", "t", "./hashibox.yaml", "name of lima template for the VMs (defaults to the template the cluster was created with)")
 	c.Flags().StringArrayVarP(&opts.EnvVars, "env", "e", []string{}, "environment variables for the VMs, in the form key=value (can be used multiple times)")
@@ -71,7 +79,7 @@ func newScaleCmd() *cobra.Command {
 	c.Flags().StringVarP(&opts.Arch, "arch", "a", defaultArch(), "the architecture of the VM (supported by Lima), defaults to the arch of the cluster. Eg: aarch64, x86_64")
 	addResourceFlags(c, &opts)
 
-	c.MarkFlagsOneRequired("clients", "servers")
+	c.MarkFlagsOneRequired("clients", "servers", "group")
 
 	return c
 }

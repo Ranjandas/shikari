@@ -83,3 +83,33 @@ func TestLoadValidationErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadSpecWithNamedGroups(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "shikari.yaml")
+	content := `name: murphy
+groups:
+  vault:
+    count: 1
+    template: ./vault.yaml
+    cpus: 2
+    memory: 4GiB
+    env:
+      VAULT_DEV: "1"
+`
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := Load(p)
+	if err != nil {
+		t.Fatalf("Load = %v", err)
+	}
+
+	c := s.ToCluster("aarch64")
+	if len(c.Groups) != 1 || c.Groups[0].Name != "vault" || c.Groups[0].Count != 1 ||
+		c.Groups[0].Template != filepath.Join(dir, "vault.yaml") ||
+		!reflect.DeepEqual(c.Groups[0].EnvVars, []string{"VAULT_DEV=1"}) {
+		t.Errorf("Groups = %+v", c.Groups)
+	}
+}

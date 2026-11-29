@@ -103,10 +103,7 @@ func listJSON(out io.Writer, vms []lima.LimaVM, addresses map[string]string) err
 	listed := make([]listedVM, 0, len(vms))
 
 	for _, vm := range vms {
-		role := "client"
-		if vm.IsServer() {
-			role = "server"
-		}
+		role := vm.Group()
 
 		listed = append(listed, listedVM{
 			Cluster:     vm.ClusterName(),

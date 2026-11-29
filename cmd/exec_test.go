@@ -18,7 +18,7 @@ func names(vms []lima.LimaVM) []string {
 
 func TestExecTargets(t *testing.T) {
 	var instances []lima.LimaVM
-	for _, n := range []string{"m-srv-01", "m-srv-11", "m-cli-01", "m-cli-02"} {
+	for _, n := range []string{"m-srv-01", "m-srv-11", "m-cli-01", "m-cli-02", "m-vault-01"} {
 		instances = append(instances, lima.LimaVM{Name: n})
 	}
 
@@ -29,12 +29,13 @@ func TestExecTargets(t *testing.T) {
 		want             []string
 		wantErr          bool
 	}{
-		{"all", false, false, "", []string{"m-srv-01", "m-srv-11", "m-cli-01", "m-cli-02"}, false},
+		{"all", false, false, "", []string{"m-srv-01", "m-srv-11", "m-cli-01", "m-cli-02", "m-vault-01"}, false},
 		{"servers", true, false, "", []string{"m-srv-01", "m-srv-11"}, false},
 		{"clients", false, true, "", []string{"m-cli-01", "m-cli-02"}, false},
 		{"instance", false, false, "srv-01", []string{"m-srv-01"}, false},
 		{"instance without padding", false, false, "srv-1", []string{"m-srv-01"}, false},
 		{"instance with cluster name", false, false, "m-cli-02", []string{"m-cli-02"}, false},
+		{"custom group instance", false, false, "vault-01", []string{"m-vault-01"}, false},
 		{"partial suffix is not a match", false, false, "1", nil, true},
 		{"unknown instance", false, false, "cli-05", nil, true},
 	}

@@ -16,6 +16,7 @@ var createCmd = newCreateCmd()
 func newCreateCmd() *cobra.Command {
 	var opts shikari.ShikariCluster
 	var scenarioSpec string
+	var groupSpecs []string
 
 	c := &cobra.Command{
 		Use:   "create",
@@ -44,6 +45,12 @@ carrying the name as a prefix to easily identify.
 				opts.Template = tmplPath
 			}
 
+			groups, err := parseGroupSpecs(groupSpecs)
+			if err != nil {
+				return err
+			}
+			opts.Groups = groups
+
 			// Deliberately broader than cluster membership: refuse to create when
 			// any Lima VM shares the "<name>-" prefix, to avoid name collisions.
 			instances, err := lima.GetInstancesByPrefix(opts.Name)
@@ -61,6 +68,7 @@ carrying the name as a prefix to easily identify.
 
 	c.Flags().Uint8VarP(&opts.NumServers, "servers", "s", 1, "number of servers")
 	c.Flags().Uint8VarP(&opts.NumClients, "clients", "c", 0, "number of clients")
+	c.Flags().StringArrayVarP(&groupSpecs, "group", "g", []string{}, "additional named node group in the form name=count (can be used multiple times, eg: vault=1)")
 	addNameFlag(c, &opts.Name, true)
 	c.Flags().StringVarP(&opts.Arch, "arch", "a", defaultArch(), "the architecture of the VM (supported by Lima), defaults to the host architecture. Eg: aarch64, x86_64")
 	c.Flags().StringVarP(&opts.Template, "template", "t", "./hashibox.yaml", "name of lima template for the VMs")

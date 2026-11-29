@@ -81,11 +81,39 @@ func TestFilterClusterInstances(t *testing.T) {
 }
 
 func TestIndex(t *testing.T) {
-	tests := map[string]int{"dev-srv-01": 1, "dev-cli-12": 12, "dev-postgres": 0, "dev-srv-1": 1}
+	tests := map[string]int{"dev-srv-01": 1, "dev-cli-12": 12, "dev-vault-03": 3, "dev-postgres": 0, "dev-srv-1": 1}
 
 	for name, want := range tests {
 		if got := (LimaVM{Name: name}).Index(); got != want {
 			t.Errorf("Index(%q) = %d, want %d", name, got, want)
 		}
+	}
+}
+
+func TestNodeGroups(t *testing.T) {
+	instances := []LimaVM{
+		vm("dev-srv-01", "dev"),
+		vm("dev-cli-01", "dev"),
+		vm("dev-vault-01", "dev"),
+		vm("dev-vault-02", "dev"),
+	}
+
+	if got := instances[0].Group(); got != "server" {
+		t.Errorf("srv Group() = %q, want server", got)
+	}
+	if got := instances[1].Group(); got != "client" {
+		t.Errorf("cli Group() = %q, want client", got)
+	}
+	if got := instances[2].Group(); got != "vault" {
+		t.Errorf("vault Group() = %q, want vault", got)
+	}
+	if got := instances[2].ClusterName(); got != "dev" {
+		t.Errorf("vault ClusterName() = %q, want dev", got)
+	}
+
+	got := names(GetGroupInstances(instances, "vault"))
+	want := []string{"dev-vault-01", "dev-vault-02"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("GetGroupInstances(vault) = %v, want %v", got, want)
 	}
 }

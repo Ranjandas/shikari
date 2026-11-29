@@ -26,6 +26,10 @@ func (c ShikariCluster) CreateClusterContext(ctx context.Context, scale bool) er
 		return fmt.Errorf("invalid cluster name %q: cluster name can only contain alphanumeric characters", c.Name)
 	}
 
+	if err := c.validateGroups(); err != nil {
+		return err
+	}
+
 	instances, err := lima.GetClusterInstances(c.Name)
 	if err != nil {
 		return err
@@ -36,18 +40,40 @@ func (c ShikariCluster) CreateClusterContext(ctx context.Context, scale bool) er
 	serverCount, clientCount := uint8(len(existingServers)), uint8(len(existingClients))
 
 	var vmsToCreate, vmsToDestroy []string
+	groupByVM := map[string]NodeGroup{}
 
 	if scale {
 		targetServers, targetClients := c.targetCounts(scale, serverCount, clientCount)
-		if targetServers == 0 && targetClients == 0 {
-			return fmt.Errorf("scaling cluster %s to 0 servers and 0 clients would remove all its VMs, use destroy instead", c.Name)
-		}
 
 		serversToCreate, serversToDestroy := c.planRole("srv", existingServers, targetServers)
 		clientsToCreate, clientsToDestroy := c.planRole("cli", existingClients, targetClients)
 
 		vmsToCreate = append(serversToCreate, clientsToCreate...)
 		vmsToDestroy = append(serversToDestroy, clientsToDestroy...)
+
+		remainingCustom := 0
+		scaledGroups := map[string]bool{}
+		for _, g := range c.Groups {
+			scaledGroups[g.Name] = true
+			existingGroup := lima.GetGroupInstances(instances, g.Name)
+			toCreate, toDestroy := c.planRole(g.Name, existingGroup, g.Count)
+			for _, name := range toCreate {
+				groupByVM[name] = g
+			}
+			vmsToCreate = append(vmsToCreate, toCreate...)
+			vmsToDestroy = append(vmsToDestroy, toDestroy...)
+			remainingCustom += int(g.Count)
+		}
+		for _, vm := range instances {
+			tok := vm.GroupToken()
+			if tok != "srv" && tok != "cli" && !scaledGroups[tok] {
+				remainingCustom++
+			}
+		}
+
+		if targetServers == 0 && targetClients == 0 && remainingCustom == 0 {
+			return fmt.Errorf("scaling cluster %s to 0 servers and 0 clients would remove all its VMs, use destroy instead", c.Name)
+		}
 
 		if len(vmsToDestroy) > 0 && !c.Force {
 			return fmt.Errorf("the following VMs will have to be destroyed: %s. Rerun the command with -f to force the scale down", strings.Join(vmsToDestroy, ","))
@@ -56,6 +82,13 @@ func (c ShikariCluster) CreateClusterContext(ctx context.Context, scale bool) er
 		// start index from 1 if not a scaling request
 		vmsToCreate = append(vmsToCreate, c.generateServerInstanceNames(1, int(c.NumServers))...)
 		vmsToCreate = append(vmsToCreate, c.generateClientInstanceNames(1, int(c.NumClients))...)
+		for _, g := range c.Groups {
+			names := c.generateGroupInstanceNames(g.Name, 1, int(g.Count))
+			for _, name := range names {
+				groupByVM[name] = g
+			}
+			vmsToCreate = append(vmsToCreate, names...)
+		}
 	}
 
 	tmpl, err := templateLocator(c.Template)
@@ -129,24 +162,91 @@ func (c ShikariCluster) CreateClusterContext(ctx context.Context, scale bool) er
 		spawnBatch := func(batch []string, batchSetter yqSetter) error {
 			return lima.RunAllContext(ctx, batch, lima.Parallelism(), 0, func(ctx context.Context, vmName string) error {
 				vmSetter := batchSetter.clone()
-				mode := c.getInstanceMode(vmName)
-				vmSetter.setEnv("SHIKARI_VM_MODE", mode)
+				vmArch := c.Arch
+				vmTmpl := tmpl
 
-				cpus, memory, disk := c.resourcesForMode(mode)
-				if cpus > 0 {
-					vmSetter.setInt(".cpus", cpus)
-					_ = vmSetter.setEnv("SHIKARI_CPUS", strconv.Itoa(cpus))
-				}
-				if memory != "" {
-					vmSetter.set(".memory", memory)
-					_ = vmSetter.setEnv("SHIKARI_MEMORY", memory)
-				}
-				if disk != "" {
-					vmSetter.set(".disk", disk)
-					_ = vmSetter.setEnv("SHIKARI_DISK", disk)
+				if g, isCustom := groupByVM[vmName]; isCustom {
+					_ = vmSetter.setEnv("SHIKARI_VM_MODE", g.Name)
+					_ = vmSetter.setEnv("SHIKARI_VM_GROUP", g.Name)
+					if g.Arch != "" {
+						vmArch = g.Arch
+					}
+					if g.Template != "" {
+						gtmpl, err := templateLocator(g.Template)
+						if err != nil {
+							return err
+						}
+						vmTmpl = gtmpl
+						_ = vmSetter.setEnv("SHIKARI_TEMPLATE", gtmpl)
+					}
+					if g.Image != "" {
+						absImg, err := filepath.Abs(g.Image)
+						if err != nil {
+							return fmt.Errorf("cannot find the absolute path of the image %s: %w", g.Image, err)
+						}
+						if err := checkImage(absImg); err != nil {
+							return err
+						}
+						vmSetter.exprs = append(vmSetter.exprs, ".images = [{}]")
+						vmSetter.set(".images[0].location", absImg)
+						if vmArch != "" {
+							vmSetter.set(".images[0].arch", vmArch)
+						}
+						_ = vmSetter.setEnv("SHIKARI_IMAGE", absImg)
+					}
+					for _, e := range g.EnvVars {
+						kv := strings.SplitN(e, "=", 2)
+						if len(kv) != 2 || kv[0] == "" || kv[1] == "" {
+							return fmt.Errorf("invalid env format for %q, expected key=value", kv[0])
+						}
+						if err := vmSetter.setEnv(kv[0], kv[1]); err != nil {
+							return fmt.Errorf("invalid env format: %w", err)
+						}
+					}
+
+					cpus, memory, disk := c.CPUs, c.Memory, c.Disk
+					if g.CPUs > 0 {
+						cpus = g.CPUs
+					}
+					if g.Memory != "" {
+						memory = g.Memory
+					}
+					if g.Disk != "" {
+						disk = g.Disk
+					}
+					if cpus > 0 {
+						vmSetter.setInt(".cpus", cpus)
+						_ = vmSetter.setEnv("SHIKARI_CPUS", strconv.Itoa(cpus))
+					}
+					if memory != "" {
+						vmSetter.set(".memory", memory)
+						_ = vmSetter.setEnv("SHIKARI_MEMORY", memory)
+					}
+					if disk != "" {
+						vmSetter.set(".disk", disk)
+						_ = vmSetter.setEnv("SHIKARI_DISK", disk)
+					}
+				} else {
+					mode := c.getInstanceMode(vmName)
+					_ = vmSetter.setEnv("SHIKARI_VM_MODE", mode)
+					_ = vmSetter.setEnv("SHIKARI_VM_GROUP", mode)
+
+					cpus, memory, disk := c.resourcesForMode(mode)
+					if cpus > 0 {
+						vmSetter.setInt(".cpus", cpus)
+						_ = vmSetter.setEnv("SHIKARI_CPUS", strconv.Itoa(cpus))
+					}
+					if memory != "" {
+						vmSetter.set(".memory", memory)
+						_ = vmSetter.setEnv("SHIKARI_MEMORY", memory)
+					}
+					if disk != "" {
+						vmSetter.set(".disk", disk)
+						_ = vmSetter.setEnv("SHIKARI_DISK", disk)
+					}
 				}
 
-				if err := lima.SpawnLimaVMContext(ctx, vmName, c.Arch, tmpl, vmSetter.expression()); err != nil {
+				if err := lima.SpawnLimaVMContext(ctx, vmName, vmArch, vmTmpl, vmSetter.expression()); err != nil {
 					return err
 				}
 
@@ -232,15 +332,48 @@ func (c ShikariCluster) generateServerInstanceNames(start int, end int) []string
 }
 
 func (c ShikariCluster) generateClientInstanceNames(start int, end int) []string {
+	return c.generateGroupInstanceNames("cli", start, end)
+}
 
+func (c ShikariCluster) generateGroupInstanceNames(group string, start int, end int) []string {
 	s := make([]string, 0)
 
 	for n := start; n <= end; n++ {
-		name := fmt.Sprintf("%s-cli-%02d", c.Name, n)
+		name := fmt.Sprintf("%s-%s-%02d", c.Name, group, n)
 
 		s = append(s, name)
 	}
 	return s
+}
+
+var groupNamePattern = regexp.MustCompile(`^[a-zA-Z0-9]+$`)
+
+func (c ShikariCluster) validateGroups() error {
+	seen := map[string]bool{}
+	for _, g := range c.Groups {
+		if !groupNamePattern.MatchString(g.Name) {
+			return fmt.Errorf("invalid group name %q: group name can only contain alphanumeric characters", g.Name)
+		}
+		lower := strings.ToLower(g.Name)
+		if lower == "srv" || lower == "cli" || lower == "server" || lower == "client" {
+			return fmt.Errorf("group name %q is reserved; use --servers/--clients instead", g.Name)
+		}
+		if seen[g.Name] {
+			return fmt.Errorf("duplicate group name %q", g.Name)
+		}
+		seen[g.Name] = true
+
+		if g.CPUs < 0 {
+			return fmt.Errorf("invalid cpus %d for group %q: must be greater than 0", g.CPUs, g.Name)
+		}
+		if g.Memory != "" && !sizePattern.MatchString(strings.TrimSpace(g.Memory)) {
+			return fmt.Errorf("invalid memory %q for group %q: expected a size such as 4GiB or 50GB", g.Memory, g.Name)
+		}
+		if g.Disk != "" && !sizePattern.MatchString(strings.TrimSpace(g.Disk)) {
+			return fmt.Errorf("invalid disk %q for group %q: expected a size such as 4GiB or 50GB", g.Disk, g.Name)
+		}
+	}
+	return nil
 }
 
 func (c ShikariCluster) generateEnvArgs(setter *yqSetter) error {
@@ -582,16 +715,16 @@ func (c ShikariCluster) resourcesForMode(mode string) (int, string, string) {
 	return cpus, memory, disk
 }
 
-func splitByRole(vmNames []string, clusterName string) (servers, clients []string) {
-	clientPrefix := fmt.Sprintf("%s-cli-", clusterName)
+func splitByRole(vmNames []string, clusterName string) (servers, others []string) {
+	serverPrefix := fmt.Sprintf("%s-srv-", clusterName)
 	for _, name := range vmNames {
-		if strings.HasPrefix(name, clientPrefix) {
-			clients = append(clients, name)
-		} else {
+		if strings.HasPrefix(name, serverPrefix) {
 			servers = append(servers, name)
+		} else {
+			others = append(others, name)
 		}
 	}
-	return servers, clients
+	return servers, others
 }
 
 func collectServerIPs(serverNames []string) []string {

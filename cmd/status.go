@@ -109,13 +109,9 @@ func runStatus(ctx context.Context, out io.Writer, clusterName string, requested
 	}
 
 	for _, vm := range instances {
-		role := "client"
-		if vm.IsServer() {
-			role = "server"
-		}
 		report.Nodes = append(report.Nodes, statusNode{
 			Name:   vm.Name,
-			Role:   role,
+			Role:   vm.Group(),
 			Status: vm.Status,
 			IP:     addresses[vm.Name],
 			Arch:   vm.Arch,
