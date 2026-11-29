@@ -6,6 +6,7 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,13 +17,68 @@ import (
 	"github.com/spf13/cobra"
 )
 
+type productSpec struct {
+	addrVar        string
+	caCertVar      string
+	tokenVar       string
+	insecureVar    string
+	insecureVal    string
+	httpPort       int
+	httpsPort      int
+	bootstrapToken string
+}
+
+var productSpecs = map[string]productSpec{
+	"consul": {
+		addrVar:        "CONSUL_HTTP_ADDR",
+		caCertVar:      "CONSUL_CACERT",
+		tokenVar:       "CONSUL_HTTP_TOKEN",
+		insecureVar:    "CONSUL_HTTP_SSL_VERIFY",
+		insecureVal:    "false",
+		httpPort:       8500,
+		httpsPort:      8501,
+		bootstrapToken: "root",
+	},
+	"nomad": {
+		addrVar:        "NOMAD_ADDR",
+		caCertVar:      "NOMAD_CACERT",
+		tokenVar:       "NOMAD_TOKEN",
+		insecureVar:    "NOMAD_SKIP_VERIFY",
+		insecureVal:    "true",
+		httpPort:       4646,
+		httpsPort:      4646,
+		bootstrapToken: "00000000-0000-0000-0000-000000000000",
+	},
+	"vault": {
+		addrVar:     "VAULT_ADDR",
+		caCertVar:   "VAULT_CACERT",
+		insecureVar: "VAULT_SKIP_VERIFY",
+		insecureVal: "true",
+		httpPort:    8200,
+		httpsPort:   8200,
+	},
+	"boundary": {
+		// ref: https://developer.hashicorp.com/boundary/docs/commands#environment-variables
+		addrVar:     "BOUNDARY_ADDR",
+		caCertVar:   "BOUNDARY_CACERT",
+		insecureVar: "BOUNDARY_TLS_INSECURE",
+		insecureVal: "true",
+		httpPort:    9200,
+		httpsPort:   9200,
+	},
+}
+
 var validProducts = []string{"consul", "nomad", "vault", "boundary", "k3s"}
 
-// envCmd represents the env command
-var envCmd = &cobra.Command{
-	Use:   "env",
-	Short: "Prints client config environment variables",
-	Long: `Prints client config environment variables.
+var envCmd = newEnvCmd()
+
+func newEnvCmd() *cobra.Command {
+	var opts ClientConfigOpts
+
+	c := &cobra.Command{
+		Use:   "env",
+		Short: "Prints client config environment variables",
+		Long: `Prints client config environment variables.
 Multiple product names can be passed separated by comma.
 
 For example:
@@ -34,51 +90,53 @@ export NOMAD_CACERT=xxx/nomad-agent-ca.pem
 
 The first running server is used, unless one is picked with --server:
 shikari env -n murphy -s srv-02 nomad`,
-	RunE: func(cmd *cobra.Command, args []string) error {
-
-		instances, err := lima.GetClusterInstances(cluster.Name)
-		if err != nil {
-			return err
-		}
-
-		if len(instances) == 0 {
-			return fmt.Errorf("cluster \"%s\" not found", cluster.Name)
-		}
-
-		if !(len(args) > 0) {
-			return fmt.Errorf("no product name passed as argument. Supported product names %v", validProducts)
-		}
-		// Set ClientConfig Name same as Cluster Name
-		clientConfigOpts.Name = cluster.Name
-		// List the VMs once, for all the products
-		clientConfigOpts.instances = instances
-		products := args[0]
-
-		var errs []error
-		for _, product := range strings.Split(products, ",") {
-			if isValidProduct(product) {
-				if err := clientConfigOpts.printClientConfigEnvs(product); err != nil {
-					errs = append(errs, err)
-				}
-			} else {
-				errs = append(errs, fmt.Errorf("invalid product name %s. Supported product names %v", product, validProducts))
+		RunE: func(cmd *cobra.Command, args []string) error {
+			instances, err := lima.GetClusterInstances(opts.Name)
+			if err != nil {
+				return err
 			}
-		}
 
-		return errors.Join(errs...)
-	},
+			if len(instances) == 0 {
+				return fmt.Errorf("cluster \"%s\" not found", opts.Name)
+			}
+
+			if len(args) == 0 {
+				return fmt.Errorf("no product name passed as argument. Supported product names %v", validProducts)
+			}
+
+			// List the VMs once, for all the products
+			runOpts := opts
+			runOpts.instances = instances
+			runOpts.out = cmd.OutOrStdout()
+			products := args[0]
+
+			var errs []error
+			for _, product := range strings.Split(products, ",") {
+				if isValidProduct(product) {
+					if err := runOpts.printClientConfigEnvs(product); err != nil {
+						errs = append(errs, err)
+					}
+				} else {
+					errs = append(errs, fmt.Errorf("invalid product name %s. Supported product names %v", product, validProducts))
+				}
+			}
+
+			return errors.Join(errs...)
+		},
+	}
+
+	addNameFlag(c, &opts.Name, true)
+	c.Flags().BoolVarP(&opts.ACL, "acl", "a", false, "prints the ACL token variables")
+	c.Flags().BoolVarP(&opts.TLS, "tls", "t", false, "prints the TLS variables")
+	c.Flags().BoolVarP(&opts.Insecure, "insecure", "i", false, "prints the skip TLS Verify variables")
+	c.Flags().BoolVarP(&opts.Unset, "unset", "u", false, "unset the variables instead of export")
+	c.Flags().StringVarP(&opts.Server, "server", "s", "", "server to point at, eg: srv-02 (default: the first running server)")
+
+	return c
 }
 
 func init() {
 	rootCmd.AddCommand(envCmd)
-
-	addNameFlag(envCmd, true)
-	envCmd.Flags().BoolVarP(&clientConfigOpts.ACL, "acl", "a", false, "prints the ACL token variables")
-	envCmd.Flags().BoolVarP(&clientConfigOpts.TLS, "tls", "t", false, "prints the TLS variables")
-	envCmd.Flags().BoolVarP(&clientConfigOpts.Insecure, "insecure", "i", false, "prints the skip TLS Verify variables")
-	envCmd.Flags().BoolVarP(&clientConfigOpts.Unset, "unset", "u", false, "unset the variables instead of export")
-	envCmd.Flags().StringVarP(&clientConfigOpts.Server, "server", "s", "", "server to point at, eg: srv-02 (default: the first running server)")
-
 }
 
 type ClientConfigOpts struct {
@@ -91,9 +149,8 @@ type ClientConfigOpts struct {
 
 	instances  []lima.LimaVM
 	serverAddr string
+	out        io.Writer
 }
-
-var clientConfigOpts ClientConfigOpts
 
 func isValidProduct(product string) bool {
 	for _, p := range validProducts {
@@ -104,29 +161,78 @@ func isValidProduct(product string) bool {
 	return false
 }
 
-func (c *ClientConfigOpts) printClientConfigEnvs(product string) error {
-	var vars string
-	var err error
-
-	switch product {
-	case "consul":
-		vars, err = c.getConsulVariables()
-	case "nomad":
-		vars, err = c.getNomadVariables()
-	case "vault":
-		vars, err = c.getVaultVariables()
-	case "boundary":
-		vars, err = c.getBoundaryVariables()
-	case "k3s":
-		vars, err = c.getK3SVariables()
+func (c *ClientConfigOpts) writer() io.Writer {
+	if c.out != nil {
+		return c.out
 	}
+	return os.Stdout
+}
 
+func (c *ClientConfigOpts) printClientConfigEnvs(product string) error {
+	vars, err := c.getProductVariables(product)
 	if err != nil {
 		return fmt.Errorf("%s: %w", product, err)
 	}
 
-	fmt.Println(vars)
+	fmt.Fprintln(c.writer(), vars)
 	return nil
+}
+
+func (c *ClientConfigOpts) getProductVariables(product string) (string, error) {
+	if product == "k3s" {
+		return c.getK3SVariables()
+	}
+
+	spec, ok := productSpecs[product]
+	if !ok {
+		return "", fmt.Errorf("invalid product name %s. Supported product names %v", product, validProducts)
+	}
+
+	return c.formatProductVariables(product, spec)
+}
+
+func (c *ClientConfigOpts) formatProductVariables(product string, spec productSpec) (string, error) {
+	if c.Unset {
+		lines := []string{fmt.Sprintf("unset %s", spec.addrVar)}
+		if spec.tokenVar != "" {
+			lines = append(lines, fmt.Sprintf("unset %s", spec.tokenVar))
+		}
+		lines = append(lines,
+			fmt.Sprintf("unset %s", spec.insecureVar),
+			fmt.Sprintf("unset %s", spec.caCertVar),
+		)
+		return strings.Join(lines, "\n"), nil
+	}
+
+	addr, err := c.getServerAddress()
+	if err != nil {
+		return "", err
+	}
+
+	scheme := "http://"
+	port := spec.httpPort
+	if c.TLS {
+		scheme = "https://"
+		port = spec.httpsPort
+	}
+
+	lines := []string{
+		fmt.Sprintf("export %s=%s%s:%d", spec.addrVar, scheme, addr, port),
+	}
+
+	if c.TLS {
+		lines = append(lines, fmt.Sprintf("export %s=%s", spec.caCertVar, c.getTLSCaCertPath(product)))
+	}
+
+	if c.ACL && spec.tokenVar != "" {
+		lines = append(lines, fmt.Sprintf("export %s=%s", spec.tokenVar, spec.bootstrapToken))
+	}
+
+	if c.Insecure {
+		lines = append(lines, fmt.Sprintf("export %s=%s", spec.insecureVar, spec.insecureVal))
+	}
+
+	return strings.Join(lines, "\n"), nil
 }
 
 // getServerAddress returns the address of the server picked with --server, or
@@ -212,178 +318,10 @@ func (c *ClientConfigOpts) firstServer() (lima.LimaVM, bool) {
 	return lima.LimaVM{}, false
 }
 
-func (c *ClientConfigOpts) getConsulVariables() (string, error) {
-
-	if c.Unset {
-		return "unset CONSUL_HTTP_ADDR\nunset CONSUL_HTTP_TOKEN\nunset CONSUL_HTTP_SSL_VERIFY\nunset CONSUL_CACERT", nil
-	}
-
-	addr, err := c.getServerAddress()
-	if err != nil {
-		return "", err
-	}
-	scheme := "http://"
-	port := 8500
-	bootstrapToken := "root" // consul bootstrap token
-	caCertVar := ""
-
-	if c.TLS {
-		scheme = "https://"
-		port = 8501
-		caCertVar = fmt.Sprintf("export CONSUL_CACERT=%s", c.getTLSCaCertPath("consul"))
-	}
-
-	consulHTTPAddr := fmt.Sprintf("%s%s:%d", scheme, addr, port)
-
-	// env-variable=value
-	httpAddrVar := fmt.Sprintf("export CONSUL_HTTP_ADDR=%s", consulHTTPAddr)
-	tokenVar := fmt.Sprintf("export CONSUL_HTTP_TOKEN=%s", bootstrapToken)
-	insecureTLSVar := "export CONSUL_HTTP_SSL_VERIFY=false"
-
-	combinedVars := httpAddrVar
-
-	if c.TLS {
-		combinedVars = strings.Join([]string{combinedVars, caCertVar}, "\n")
-	}
-
-	if c.ACL {
-		combinedVars = strings.Join([]string{combinedVars, tokenVar}, "\n")
-	}
-
-	if c.Insecure {
-		combinedVars = strings.Join([]string{combinedVars, insecureTLSVar}, "\n")
-	}
-
-	return combinedVars, nil
-}
-
-func (c *ClientConfigOpts) getNomadVariables() (string, error) {
-
-	if c.Unset {
-		return "unset NOMAD_ADDR\nunset NOMAD_TOKEN\nunset NOMAD_SKIP_VERIFY\nunset NOMAD_CACERT", nil
-	}
-
-	addr, err := c.getServerAddress()
-	if err != nil {
-		return "", err
-	}
-	scheme := "http://"
-	port := 4646
-	bootstrapToken := "00000000-0000-0000-0000-000000000000" // nomad bootstrap token
-	caCertVar := ""
-
-	if c.TLS {
-		scheme = "https://"
-		caCertVar = fmt.Sprintf("export NOMAD_CACERT=%s", c.getTLSCaCertPath("nomad"))
-	}
-
-	nomadHTTPAddr := fmt.Sprintf("%s%s:%d", scheme, addr, port)
-
-	// env-variable=value
-	httpAddrVar := fmt.Sprintf("export NOMAD_ADDR=%s", nomadHTTPAddr)
-	tokenVar := fmt.Sprintf("export NOMAD_TOKEN=%s", bootstrapToken)
-	insecureTLSVar := "export NOMAD_SKIP_VERIFY=true"
-
-	combinedVars := httpAddrVar
-
-	if c.TLS {
-		combinedVars = strings.Join([]string{combinedVars, caCertVar}, "\n")
-	}
-
-	if c.ACL {
-		combinedVars = strings.Join([]string{combinedVars, tokenVar}, "\n")
-	}
-
-	if c.Insecure {
-		combinedVars = strings.Join([]string{combinedVars, insecureTLSVar}, "\n")
-	}
-
-	return combinedVars, nil
-}
-
-func (c *ClientConfigOpts) getVaultVariables() (string, error) {
-
-	if c.Unset {
-		return "unset VAULT_ADDR\nunset VAULT_SKIP_VERIFY\nunset VAULT_CACERT", nil
-	}
-
-	addr, err := c.getServerAddress()
-	if err != nil {
-		return "", err
-	}
-	scheme := "http://"
-	port := 8200
-	caCertVar := ""
-
-	if c.TLS {
-		scheme = "https://"
-		caCertVar = fmt.Sprintf("export VAULT_CACERT=%s", c.getTLSCaCertPath("vault"))
-	}
-
-	vaultHTTPAddr := fmt.Sprintf("%s%s:%d", scheme, addr, port)
-
-	// env-variable=value
-	httpAddrVar := fmt.Sprintf("export VAULT_ADDR=%s", vaultHTTPAddr)
-	insecureTLSVar := "export VAULT_SKIP_VERIFY=true"
-
-	combinedVars := httpAddrVar
-
-	if c.TLS {
-		combinedVars = strings.Join([]string{combinedVars, caCertVar}, "\n")
-	}
-
-	if c.Insecure {
-		combinedVars = strings.Join([]string{combinedVars, insecureTLSVar}, "\n")
-	}
-
-	return combinedVars, nil
-}
-
-func (c *ClientConfigOpts) getBoundaryVariables() (string, error) {
-	// ref: https://developer.hashicorp.com/boundary/docs/commands#environment-variables
-
-	if c.Unset {
-		return "unset BOUNDARY_ADDR\nunset BOUNDARY_TLS_INSECURE\nunset BOUNDARY_CACERT", nil
-	}
-
-	addr, err := c.getServerAddress()
-	if err != nil {
-		return "", err
-	}
-	scheme := "http://"
-	port := 9200
-	caCertVar := ""
-
-	if c.TLS {
-		scheme = "https://"
-		caCertVar = fmt.Sprintf("export BOUNDARY_CACERT=%s", c.getTLSCaCertPath("boundary"))
-	}
-
-	boundaryHTTPAddr := fmt.Sprintf("%s%s:%d", scheme, addr, port)
-
-	// env-variable=value
-	httpAddrVar := fmt.Sprintf("export BOUNDARY_ADDR=%s", boundaryHTTPAddr)
-	insecureTLSVar := "export BOUNDARY_TLS_INSECURE=true"
-
-	combinedVars := httpAddrVar
-
-	if c.TLS {
-		combinedVars = strings.Join([]string{combinedVars, caCertVar}, "\n")
-	}
-
-	if c.Insecure {
-		combinedVars = strings.Join([]string{combinedVars, insecureTLSVar}, "\n")
-	}
-
-	return combinedVars, nil
-}
-
 func (c *ClientConfigOpts) getK3SVariables() (string, error) {
 	if c.Unset {
 		return "unset KUBECONFIG", nil
 	}
-
-	var k3sKubeConfig string
 
 	vm, ok := c.firstServer()
 	if !ok {
@@ -395,33 +333,26 @@ func (c *ClientConfigOpts) getK3SVariables() (string, error) {
 		return "", fmt.Errorf("error copying KUBECONFIG for cluster %s: %w", c.Name, err)
 	}
 
-	k3sKubeConfig = fmt.Sprintf("export KUBECONFIG=%s/k3s.yaml", vm.Dir)
-
-	return k3sKubeConfig, nil
+	return fmt.Sprintf("export KUBECONFIG=%s/k3s.yaml", vm.Dir), nil
 }
 
 func (c *ClientConfigOpts) copyK3SKubeConfig(vm lima.LimaVM) error {
-
 	cmd := exec.Command("limactl", "copy", vm.Name+":/etc/rancher/k3s/k3s.yaml", vm.Dir)
 
-	// Run the command
-	err := cmd.Run()
-	if err != nil {
+	if err := cmd.Run(); err != nil {
 		return err
 	}
 
 	// Set 0600 permission as a best practice
-	filepath := filepath.Join(vm.Dir, "k3s.yaml")
+	kubeconfigPath := filepath.Join(vm.Dir, "k3s.yaml")
 
-	err = os.Chmod(filepath, 0600)
-
-	return err
+	return os.Chmod(kubeconfigPath, 0600)
 }
 
 func (c *ClientConfigOpts) getTLSCaCertPath(product string) string {
 	vm, ok := c.firstServer()
 	if !ok {
-		return "" //There are no VMs in the cluster
+		return "" // There are no VMs in the cluster
 	}
 
 	return fmt.Sprintf("%s/copied-from-guest/%s-agent-ca.pem", vm.GetVMDir(), product)

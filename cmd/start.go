@@ -10,40 +10,46 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// startCmd represents the start command
-var startCmd = &cobra.Command{
-	Use:   "start",
-	Short: "Starts VMs that belong to the named cluster",
-	Long: `Starts VMs that belong to the named cluster
+var startCmd = newStartCmd()
+
+func newStartCmd() *cobra.Command {
+	var clusterName string
+
+	c := &cobra.Command{
+		Use:   "start",
+		Short: "Starts VMs that belong to the named cluster",
+		Long: `Starts VMs that belong to the named cluster
 
 Example:
 
 $ shikari start -n murphy`,
-	RunE: func(cmd *cobra.Command, args []string) error {
-		instances, err := lima.GetClusterInstances(cluster.Name)
-		if err != nil {
-			return err
-		}
+		RunE: func(cmd *cobra.Command, args []string) error {
+			instances, err := lima.GetClusterInstances(clusterName)
+			if err != nil {
+				return err
+			}
 
-		if len(instances) == 0 {
-			return fmt.Errorf("cluster %s not found", cluster.Name)
-		}
+			if len(instances) == 0 {
+				return fmt.Errorf("cluster %s not found", clusterName)
+			}
 
-		stoppedInstances := lima.GetInstancesByStatus(instances, "stopped")
+			stoppedInstances := lima.GetInstancesByStatus(instances, "stopped")
 
-		if len(stoppedInstances) == 0 {
-			fmt.Printf("No stopped instances in the %s cluster to start.\n", cluster.Name)
-			return nil
-		}
+			if len(stoppedInstances) == 0 {
+				fmt.Fprintf(cmd.OutOrStdout(), "No stopped instances in the %s cluster to start.\n", clusterName)
+				return nil
+			}
 
-		// A start that fails is retried once, as it is safe to repeat
-		return lima.RunAll(lima.Names(stoppedInstances), lima.Parallelism(), 1, lima.StartLimaVM)
-	},
+			// A start that fails is retried once, as it is safe to repeat
+			return lima.RunAll(lima.Names(stoppedInstances), lima.Parallelism(), 1, lima.StartLimaVM)
+		},
+	}
+
+	addNameFlag(c, &clusterName, true)
+
+	return c
 }
 
 func init() {
 	rootCmd.AddCommand(startCmd)
-
-	addNameFlag(startCmd, true)
-
 }

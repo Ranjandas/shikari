@@ -29,11 +29,8 @@ func TestNameFlag(t *testing.T) {
 }
 
 func TestEnvFlagPreservesCommas(t *testing.T) {
-	for _, c := range []*cobra.Command{createCmd, scaleCmd} {
-		orig := cluster.EnvVars
-		t.Cleanup(func() { cluster.EnvVars = orig })
-
-		cluster.EnvVars = nil
+	for _, factory := range []func() *cobra.Command{newCreateCmd, newScaleCmd} {
+		c := factory()
 		if err := c.Flags().Set("env", "TAGS=a,b,c"); err != nil {
 			t.Fatalf("%s: Set(--env) = %v", c.Name(), err)
 		}
@@ -41,9 +38,14 @@ func TestEnvFlagPreservesCommas(t *testing.T) {
 			t.Fatalf("%s: Set(--env) = %v", c.Name(), err)
 		}
 
+		got, err := c.Flags().GetStringArray("env")
+		if err != nil {
+			t.Fatalf("%s: GetStringArray(--env) = %v", c.Name(), err)
+		}
+
 		want := []string{"TAGS=a,b,c", "OTHER=x,y"}
-		if !reflect.DeepEqual(cluster.EnvVars, want) {
-			t.Errorf("%s: EnvVars = %#v, want %#v", c.Name(), cluster.EnvVars, want)
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: env = %#v, want %#v", c.Name(), got, want)
 		}
 	}
 }
