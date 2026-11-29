@@ -37,7 +37,21 @@ func newScaleCmd() *cobra.Command {
 			opts.ServersSet = cmd.Flags().Changed("servers")
 			opts.ClientsSet = cmd.Flags().Changed("clients")
 
-			warning := opts.InheritFrom(instances[0], cmd.Flags().Changed("arch"), cmd.Flags().Changed("template"))
+			warning := opts.InheritFromCluster(instances, shikari.InheritFlags{
+				Arch:         cmd.Flags().Changed("arch"),
+				Template:     cmd.Flags().Changed("template"),
+				Image:        cmd.Flags().Changed("image"),
+				Network:      cmd.Flags().Changed("network"),
+				CPUs:         cmd.Flags().Changed("cpus"),
+				ServerCPUs:   cmd.Flags().Changed("server-cpus"),
+				ClientCPUs:   cmd.Flags().Changed("client-cpus"),
+				Memory:       cmd.Flags().Changed("memory"),
+				ServerMemory: cmd.Flags().Changed("server-memory"),
+				ClientMemory: cmd.Flags().Changed("client-memory"),
+				Disk:         cmd.Flags().Changed("disk"),
+				ServerDisk:   cmd.Flags().Changed("server-disk"),
+				ClientDisk:   cmd.Flags().Changed("client-disk"),
+			})
 			if warning != "" {
 				fmt.Fprintln(os.Stderr, "Warning:", warning)
 			}
