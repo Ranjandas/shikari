@@ -1,8 +1,17 @@
 # shikari
 
-Shikari is an opinionated tool that helps you create multi-vm clusters (primarily aimed at Nomad and Consul) using [Lima](https://lima-vm.io) as the underlying VM Manager.
+Shikari is an opinionated tool that helps you create and operate multi-vm clusters (primarily aimed at Nomad, Consul, Vault, Boundary, and K3s) using [Lima](https://lima-vm.io) as the underlying VM Manager.
 
-Various scenarios built for Shikari is available here: https://github.com/Ranjandas/shikari-scenarios/
+- **Documentation:** https://ranjandas.github.io/shikari/ *(source in [`docs/`](./docs), built with Hugo + Hextra)*
+- **Reusable Scenarios:** https://github.com/Ranjandas/shikari-scenarios/
+
+## Highlights
+
+- **Imperative or Declarative:** Provision clusters with `shikari create` or declaratively via `shikari.yaml` (`shikari up` / `shikari down`).
+- **Git-Backed Scenarios:** Pull scenarios from `shikari-scenarios` or private/enterprise Git repositories with `shikari scenario list` / `pull` and `create --scenario`.
+- **Named Node Groups:** Go beyond `server`/`client` with custom node groups (`--group vault=1`, `shikari.yaml` `groups:`, `SHIKARI_VM_GROUP`).
+- **Full Cluster Operations:** `list` (table & JSON), `status` (product health checks), `wait`, `doctor`, `env` (`posix`/`fish`/`powershell`/`json`), `shell`, `exec` (sequential or `--parallel`), `copy`, `ssh-config`, `snapshot`, `scale`, `start`/`stop`/`restart`, and `destroy`.
+- **User Configuration:** Set personal defaults (parallelism, enterprise scenario repo/ref) in `~/.shikari/config.yaml`.
 
 ## Prerequisites
 
